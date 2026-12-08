@@ -167,7 +167,7 @@ AI AGENT / CODING RULES & ARCHITECTURE GUIDE (AGENTS.MD)
     <!-- 1. VIRDLER EKRANI -->
     <div id="screen-virds" class="screen-view is-visible">
       <header class="top-bar">
-        <h1 class="title-h1">Evrad <span style="font-size:.72rem;font-weight:500;color:var(--muted);vertical-align:middle;">v2.4</span></h1>
+        <h1 class="title-h1">Evrad <span style="font-size:.72rem;font-weight:500;color:var(--muted);vertical-align:middle;">v2.5</span></h1>
         <div class="top-end">
           <p class="eyebrow">Bismillah</p>
           <button class="icon-btn" id="btn-open-auth" title="Profil & Giriş">
@@ -262,11 +262,6 @@ AI AGENT / CODING RULES & ARCHITECTURE GUIDE (AGENTS.MD)
       <div style="text-align:center; margin-top:.65rem;">
         <button type="button" class="text-link" id="btn-auth-mode">Hesabın yok mu? Kayıt ol</button>
       </div>
-      <details id="sb-config-box" style="margin-top:1rem; padding-top:.75rem; border-top:1px solid var(--line); font-size:.78rem; color:var(--muted);">
-        <summary style="cursor:pointer; margin-bottom:.5rem;">Supabase Bağlantısı</summary>
-        <div class="form-group"><input type="url" id="sb-url" placeholder="https://xxxx.supabase.co" /></div>
-        <div class="form-group" style="margin-bottom:0;"><input type="text" id="sb-key" placeholder="Anon Key" /></div>
-      </details>
     </form>
   </dialog>
 
@@ -628,9 +623,6 @@ AI AGENT / CODING RULES & ARCHITECTURE GUIDE (AGENTS.MD)
       },
       selectFont(id) { Store.state.prefs.activeFontId = id; applyTypography(); Store.save(); renderSettings(); renderCards(); },
       openAuth() {
-        document.getElementById("sb-url").value = Store.state.sb.url || "";
-        document.getElementById("sb-key").value = Store.state.sb.key || "";
-        document.getElementById("sb-config-box").open = !(Store.state.sb.url && Store.state.sb.key);
         document.getElementById("auth-msg").textContent = "";
         document.getElementById("dlg-auth").showModal();
       },
@@ -706,11 +698,8 @@ AI AGENT / CODING RULES & ARCHITECTURE GUIDE (AGENTS.MD)
       e.preventDefault();
       const msg = document.getElementById("auth-msg");
       msg.className = "auth-msg"; msg.textContent = "Bağlanıyor...";
-      Store.state.sb.url = document.getElementById("sb-url").value.trim();
-      Store.state.sb.key = document.getElementById("sb-key").value.trim();
-      Store.save();
       const sb = await getSupabase().catch(() => null);
-      if (!sb) { msg.textContent = "Önce Supabase Project URL ve Anon Key girin."; return; }
+      if (!sb) { msg.textContent = "Bulut bağlantısı henüz yapılandırılmadı."; return; }
       const email = document.getElementById("auth-email").value.trim(), password = document.getElementById("auth-pass").value;
       const res = Store.state.authMode === "login"
         ? await sb.auth.signInWithPassword({ email, password })
