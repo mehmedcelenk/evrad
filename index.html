@@ -154,8 +154,11 @@ AI AGENT / CODING RULES & ARCHITECTURE GUIDE (AGENTS.MD)
     .btn:hover { opacity: .9; }
     .btn-primary { background: var(--text); color: #000; font-weight: 600; }
     .btn-secondary { background: rgba(255,255,255,.08); color: var(--text); }
-    .auth-msg { font-size: .82rem; color: var(--danger); min-height: 1.1rem; margin-top: .35rem; }
+    .auth-msg { font-size: .82rem; color: var(--danger); min-height: 1.1rem; margin-top: .35rem; text-align: center; }
     .auth-msg.ok { color: #9ee6b8; }
+    #dlg-auth { width: min(92vw, 22.5rem); padding: 1.5rem 1.35rem; border-radius: 1.25rem; }
+    .auth-sub { font-size: .82rem; color: var(--muted); margin-top: .2rem; }
+    .btn-full { width: 100%; padding: .7rem 1rem; border-radius: .65rem; font-size: .92rem; }
   </style>
 </head>
 <body>
@@ -164,7 +167,7 @@ AI AGENT / CODING RULES & ARCHITECTURE GUIDE (AGENTS.MD)
     <!-- 1. VIRDLER EKRANI -->
     <div id="screen-virds" class="screen-view is-visible">
       <header class="top-bar">
-        <h1 class="title-h1">Evrad <span style="font-size:.72rem;font-weight:500;color:var(--muted);vertical-align:middle;">v2.3</span></h1>
+        <h1 class="title-h1">Evrad <span style="font-size:.72rem;font-weight:500;color:var(--muted);vertical-align:middle;">v2.4</span></h1>
         <div class="top-end">
           <p class="eyebrow">Bismillah</p>
           <button class="icon-btn" id="btn-open-auth" title="Profil & Giriş">
@@ -208,15 +211,9 @@ AI AGENT / CODING RULES & ARCHITECTURE GUIDE (AGENTS.MD)
   </main>
 
   <nav class="bottom-navigation">
-    <button type="button" class="bottom-btn is-active" id="nav-virds" title="Virdlerim">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83"/></svg>
-    </button>
-    <button type="button" class="bottom-btn" id="nav-add" title="Yeni Ekle">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M12 5v14"/></svg>
-    </button>
-    <button type="button" class="bottom-btn" id="nav-settings" title="Ayarlar">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
-    </button>
+    <button type="button" class="bottom-btn is-active" id="nav-virds" title="Virdlerim"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83"/></svg></button>
+    <button type="button" class="bottom-btn" id="nav-add" title="Yeni Ekle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M12 5v14"/></svg></button>
+    <button type="button" class="bottom-btn" id="nav-settings" title="Ayarlar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button>
   </nav>
 
   <!-- Vird Ekle / Düzenle Modal -->
@@ -253,40 +250,35 @@ AI AGENT / CODING RULES & ARCHITECTURE GUIDE (AGENTS.MD)
 
   <!-- Giriş / Kayıt / Supabase Modal -->
   <dialog id="dlg-auth" closedby="any" aria-labelledby="auth-title">
-    <div class="dialog-head">
-      <h1 id="auth-title">Giriş Yap</h1>
+    <div class="dialog-head" style="align-items:flex-start; margin-bottom:1.15rem;">
+      <div><h1 id="auth-title">Giriş Yap</h1><p class="auth-sub">Bulut yedekleme için devam et</p></div>
       <button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="Kapat">✕</button>
     </div>
     <form id="form-auth">
-      <div class="form-group"><label>E-posta</label><input type="email" id="auth-email" required autocomplete="email" autofocus /></div>
-      <div class="form-group"><label>Şifre</label><input type="password" id="auth-pass" required minlength="6" autocomplete="current-password" /></div>
-      <details id="sb-config-box" style="margin:.6rem 0; font-size:.82rem; color:var(--muted);">
-        <summary style="cursor:pointer; margin-bottom:.45rem;">Supabase Bağlantısı</summary>
-        <div class="form-group"><label>Project URL</label><input type="url" id="sb-url" placeholder="https://xxxx.supabase.co" /></div>
-        <div class="form-group"><label>Anon Key</label><input type="text" id="sb-key" placeholder="eyJhbGciOi..." /></div>
-      </details>
+      <div class="form-group"><input type="email" id="auth-email" placeholder="E-posta" required autocomplete="email" autofocus /></div>
+      <div class="form-group"><input type="password" id="auth-pass" placeholder="Şifre" required minlength="6" autocomplete="current-password" /></div>
+      <button type="submit" class="btn btn-primary btn-full" id="btn-auth-submit" style="margin-top:.25rem;">Giriş Yap</button>
       <div class="auth-msg" id="auth-msg"></div>
-      <div class="btn-row" style="justify-content:space-between; align-items:center;">
+      <div style="text-align:center; margin-top:.65rem;">
         <button type="button" class="text-link" id="btn-auth-mode">Hesabın yok mu? Kayıt ol</button>
-        <button type="submit" class="btn btn-primary" id="btn-auth-submit">Giriş Yap</button>
       </div>
+      <details id="sb-config-box" style="margin-top:1rem; padding-top:.75rem; border-top:1px solid var(--line); font-size:.78rem; color:var(--muted);">
+        <summary style="cursor:pointer; margin-bottom:.5rem;">Supabase Bağlantısı</summary>
+        <div class="form-group"><input type="url" id="sb-url" placeholder="https://xxxx.supabase.co" /></div>
+        <div class="form-group" style="margin-bottom:0;"><input type="text" id="sb-key" placeholder="Anon Key" /></div>
+      </details>
     </form>
   </dialog>
 
   <!-- iOS Ana Ekrana Ekle Modal -->
   <dialog id="dlg-pwa" closedby="any" aria-labelledby="pwa-title">
-    <div class="dialog-head">
-      <h1 id="pwa-title">Ana Ekrana Ekle</h1>
-      <button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="Kapat">✕</button>
-    </div>
-    <div class="tr-text md-body" style="font-size:.9rem;">
-      <ul>
-        <li>① Bu siteyi Safari'de (veya varsayılan tarayıcınızda) açın.</li>
-        <li>② Paylaş butonuna dokunun (iPhone'da altta, iPad'de sağ üstte yukarı oklu kare).</li>
-        <li>③ "Ana Ekrana Ekle" seçeneğini seçin.</li>
-        <li>④ "Web Uygulaması Olarak Aç" seçeneğinin açık olduğundan emin olun, ardından "Ekle"ye dokunun.</li>
-      </ul>
-    </div>
+    <div class="dialog-head"><h1 id="pwa-title">Ana Ekrana Ekle</h1><button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="Kapat">✕</button></div>
+    <div class="tr-text md-body" style="font-size:.9rem;"><ul>
+      <li>① Bu siteyi Safari'de (veya varsayılan tarayıcınızda) açın.</li>
+      <li>② Paylaş butonuna dokunun (iPhone'da altta, iPad'de sağ üstte yukarı oklu kare).</li>
+      <li>③ "Ana Ekrana Ekle" seçeneğini seçin.</li>
+      <li>④ "Web Uygulaması Olarak Aç" seçeneğinin açık olduğundan emin olun, ardından "Ekle"ye dokunun.</li>
+    </ul></div>
   </dialog>
 
   <script>
@@ -306,8 +298,8 @@ AI AGENT / CODING RULES & ARCHITECTURE GUIDE (AGENTS.MD)
     const DEFAULT_CATEGORIES = ["🤲 Dua", "📿 Zikir", "📜 Salavat", "Sabah", "Akşam"];
     const DEFAULT_DATA = [
       { id: "giris", baslik: "Giriş", kategori: "🤲 Dua",
-        arapca: "بِسْمِ اللهِ الرَّحْمٰنِ الرَّحِيمِ\nاَلْحَمْدُ لِلّٰهِ رَبِّ الْعَالَمِينَ\nاَللّٰهُمَّ صَلِّ عَلٰى سَيِّدِنَا مُحَمَّدٍ وَعَلٰى اٰلِ سَيِّدِنَا مُحَمَّدٍ\nأَسْتَغْفِرُ اللهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ",
-        turkce_aciklama: "- Eûzü billâhi mineş-şeytânirracîm. Bismillâhirrahmânirrahîm.\n- Elhamdülillâhi Rabbil-âlemîn.\n- Allâhümme salli alâ seyyidinâ Muhammedin ve alâ âli seyyidinâ Muhammed.\n- Estağfirullâhe'l-azîm ve etûbü ileyh.",
+        arapca: "- بِسْمِ اللهِ الرَّحْمٰنِ الرَّحِيمِ\n- اَلْحَمْدُ لِلّٰهِ رَبِّ الْعَالَمِينَ\n- اَللّٰهُمَّ صَلِّ عَلٰى سَيِّدِنَا مُحَمَّدٍ وَعَلٰى اٰلِ سَيِّدِنَا مُحَمَّدٍ\n- أَسْتَغْفِرُ اللهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ",
+        turkce_aciklama: "- **Besmele:** Rahmân ve Rahîm olan Allah'ın adıyla.\n- **Hamd:** Hamd, âlemlerin Rabbi Allah'a mahsustur.\n- **Salavat:** Allah'ım, Efendimiz Muhammed'e ve âline salât eyle.\n- **İstiğfar:** Yüce Allah'tan bağışlanma diler, O'na tövbe ederim.",
         detay: "Duaya besmele, hamd, salavat ve istiğfar ile başlangıç.", kaynak: "" },
       { id: "taha-114", baslik: "Tâhâ 114", kategori: "🤲 Dua", arapca: "رَبِّ زِدْنِي عِلْمًا",
         turkce_aciklama: "Rabbim! İlmimi artır.", detay: "İlim, anlayış ve hikmet artışı için.",
@@ -322,7 +314,7 @@ AI AGENT / CODING RULES & ARCHITECTURE GUIDE (AGENTS.MD)
         detay: "Peygamber Efendimizin (s.a.v.) en çok okuduğu dua.",
         kaynak: "Bakara Suresi 201 — https://kuran.diyanet.gov.tr/tefsir/Bakara-suresi/208/201-ayet-tefsiri" },
       { id: "kolaylik-duasi", baslik: "Kolaylık & Ferahlık Duası", kategori: "🤲 Dua",
-        arapca: "رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي",
+        arapca: "- رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي\n- اَللّٰهُمَّ لَا سَهْلَ إِلَّا مَا جَعَلْتَهُ سَهْلًا",
         turkce_aciklama: "- Rabbim! Göğsüme genişlik ver, işimi kolaylaştır.\n- Allah'ım, senin kolaylaştırdığından başka kolaylık yoktur. Dilersen zoru kolaylaştırırsın.",
         detay: "Yeni işlere başlarken ve daraldığında.",
         kaynak: "Tâhâ 25-26 — https://kuran.diyanet.gov.tr/tefsir/T%C3%A2-H%C3%A2-suresi/2373/25-28-ayet-tefsiri" },
@@ -333,11 +325,11 @@ AI AGENT / CODING RULES & ARCHITECTURE GUIDE (AGENTS.MD)
         turkce_aciklama: "- Annem, Babam, Nisa, Ebru, Alpaslan, Feyzullah\n- Anneannem, Dedem, Babaannem, Dedem",
         detay: "Duada anılacak isimler.", kaynak: "" },
       { id: "beddua", baslik: "Beddua", kategori: "🤲 Dua", arapca: "",
-        turkce_aciklama: "- Onların bu üstünlüğü sağladığı elektronik aksamları bozan doğal afet indir Ya Rabbim.",
+        turkce_aciklama: "- Onların bu üstünlüğü sağladığı elektronik aksamları bozan doğal afet indir Ya Rabbim.\n- Tuzaklarını kendi başlarına çevir.\n- Güçlerini, birliklerini ve düzenlerini dağıt.\n- Kalplerine korku, saflarına ayrılık düşür.\n- Zulümle kurdukları sistemleri başlarına yık.\n- Mazlumların ahını yerde bırakma, haklarını misliyle al.\n- Kibirlerini kır, hesaplarını boşa çıkar.\n- Teknoloji ve silah üstünlüklerini etkisiz kıl.\n- Kendi elleriyle kendi sonlarını hazırlasınlar.\n- Yeryüzünde bozgunculuk çıkaranlara fırsat verme.\n- Görünmez ordularınla mazlumlara yardım et.\n- Hasbünallâhu ve ni'mel vekîl; Allah bize yeter, O ne güzel vekildir.",
         detay: "", kaynak: "" },
       { id: "kapanis", baslik: "Kapanış", kategori: "🤲 Dua",
-        arapca: "لَا إِلٰهَ إِلَّا اللهُ مُحَمَّدٌ رَسُولُ اللهِ\nأَسْتَغْفِرُ اللهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ\nاَللّٰهُمَّ صَلِّ عَلٰى سَيِّدِنَا مُحَمَّدٍ وَعَلٰى اٰلِ سَيِّدِنَا مُحَمَّدٍ\nوَالْحَمْدُ لِلّٰهِ رَبِّ الْعَالَمِينَ",
-        turkce_aciklama: "- Lâ ilâhe illallâh, Muhammedün Resûlullâh.\n- Estağfirullâhe'l-azîm ve etûbü ileyh.\n- Allâhümme salli alâ seyyidinâ Muhammedin ve alâ âli seyyidinâ Muhammed.\n- Sübhâne Rabbike Rabbil-izzeti ammâ yesifûn, ve selâmün alel-mürselîn, velhamdülillâhi Rabbil-âlemîn. Âmin.",
+        arapca: "- لَا إِلٰهَ إِلَّا اللهُ مُحَمَّدٌ رَسُولُ اللهِ\n- أَسْتَغْفِرُ اللهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ\n- اَللّٰهُمَّ صَلِّ عَلٰى سَيِّدِنَا مُحَمَّدٍ وَعَلٰى اٰلِ سَيِّدِنَا مُحَمَّدٍ\n- وَالْحَمْدُ لِلّٰهِ رَبِّ الْعَالَمِينَ",
+        turkce_aciklama: "- **Tevhid:** Allah'tan başka ilah yoktur, Muhammed (s.a.v.) O'nun elçisidir.\n- **İstiğfar:** Yüce Allah'tan bağışlanma diler, O'na tövbe ederim.\n- **Salavat:** Allah'ım, Efendimiz Muhammed'e ve âline salât eyle.\n- **Hamd & Âmin:** Hamd, âlemlerin Rabbi Allah'a mahsustur. Âmin.",
         detay: "Duayı tevhid, istiğfar, salavat ve hamd ile bitiriş.", kaynak: "" }
     ];
 
@@ -356,12 +348,17 @@ AI AGENT / CODING RULES & ARCHITECTURE GUIDE (AGENTS.MD)
     function loadInitialVirds() {
       const saved = JSON.parse(localStorage.getItem("evrad_virds") || "null");
       const deleted = new Set(JSON.parse(localStorage.getItem("evrad_deleted_ids") || "[]"));
-      if (!saved) return DEFAULT_DATA.map(normalizeItem);
-      const list = saved.map(normalizeItem);
-      const existingIds = new Set(list.map(x => x.id));
+      if (!saved) { localStorage.setItem("evrad_seed_ver", "4"); return DEFAULT_DATA.map(normalizeItem); }
+      const list = saved.map(normalizeItem), ver = Number(localStorage.getItem("evrad_seed_ver") || "0");
+      const byId = new Map(list.map(x => [x.id, x]));
       DEFAULT_DATA.forEach(d => {
-        if (!existingIds.has(d.id) && !deleted.has(d.id)) list.push(normalizeItem(d));
+        if (deleted.has(d.id)) return;
+        if (!byId.has(d.id)) list.push(normalizeItem(d));
+        else if (ver < 4 && ["giris", "kapanis", "beddua", "kolaylik-duasi"].includes(d.id)) {
+          Object.assign(byId.get(d.id), { arapca: d.arapca, turkce_aciklama: d.turkce_aciklama });
+        }
       });
+      localStorage.setItem("evrad_seed_ver", "4");
       return list;
     }
 
@@ -459,7 +456,7 @@ AI AGENT / CODING RULES & ARCHITECTURE GUIDE (AGENTS.MD)
       const flush = () => { if (para.length) { html += `<p>${para.join("<br>")}</p>`; para = []; } };
       const close = () => { if (inList) { html += "</ul>"; inList = false; } };
       for (const l of String(raw).replace(/\r\n/g, "\n").split("\n")) {
-        const m = l.match(/^\s*-\s+(.*)$/);
+        const m = l.match(/^\s*[-•]\s+(.*)$/);
         if (m) { flush(); if (!inList) { html += "<ul>"; inList = true; } html += `<li>${inlineMd(m[1])}</li>`; }
         else if (!l.trim()) { flush(); close(); }
         else { close(); para.push(inlineMd(l)); }
