@@ -1,225 +1,287 @@
 <!DOCTYPE html>
-<!-- Evrad · tek dosya mimarisi
-Store = veri, render = görünüm, Actions = davranış. Framework/build yok.
-UI eventleri mümkün olduğunca delegation ile yönetilir; tekrar eden kod helper'lara ayrılır. -->
+<!--
+================================================================================
+AI AGENT / CODING RULES & ARCHITECTURE GUIDE (AGENTS.MD)
+================================================================================
+1. CORE PHILOSOPHY:
+   - Zero-Build, No-Framework, Single-File Native Web App (index.html).
+   - STRICT LINE BUDGET: Keep total file <= 750 lines. Prefer clever, minimal,
+     native web APIs (<dialog>, CSS Grid accordion, ESM lazy import) over bloat.
+   - Offline-First + Optional Supabase Sync: localStorage is always instant;
+     Supabase Auth/DB (@supabase/supabase-js via ESM) loads lazily only when configured.
+
+2. STRICT 4-LAYER STRUCTURE:
+   - Layer 1: CSS TOKENS & ATOMS (--bg, --surface, --line, --text, --muted, --font-ar).
+   - Layer 2: STORE & SYNC (Store.state is single source of truth; auto-migrates
+     legacy keys; merges built-in Turkish/Arabic duas without overwriting edits).
+   - Layer 3: PURE RENDERERS (renderMd for safe Markdown/lists/links, renderFilters,
+     renderCards, renderSettings, renderAuth).
+   - Layer 4: ACTIONS & EVENTS (window.Actions handles all user interactions).
+
+3. DATA SCHEMA (SINGLE-TABLE RULE — ONLY `virds`, NEVER ADD EXTRA TABLES):
+   {
+     id: string, baslik: string, arapca?: string, turkce_aciklama?: string,
+     detay?: string, kaynak?: string, kategori?: string,
+     hedef_adet?: number|null, hedef_birim?: string, card_font_level?: number(0..4),
+     tamamlandi: boolean, son_tamamlanma: string, updated_at?: string
+   }
+   UI Labels: "Başlık", "Arapça", "Türkçe Açıklama", "Not", "Kaynak", "Kategori".
+   NEVER use "Dua Adı", "Orijinal", or "Türkçe Meali".
+
+4. UX & CONTENT RULES:
+   - Markdown (`- ` lists, **bold**, *italic*, [text](url), bare URLs, newlines)
+     renders safely in Arapça, Türkçe Açıklama, Not, and Kaynak.
+   - No robotic browser SpeechSynthesis TTS.
+   - Smooth spring accordion (grid-template-rows 0fr -> 1fr), native <dialog>
+     with overscroll-behavior: contain & light-dismiss.
+================================================================================
+-->
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#07080b" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Evrad" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Evrad</title>
-  <!-- Google Fonts for Arabic Typography -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700&family=Amiri:wght@400;700&family=Noto+Kufi+Arabic:wght@400;600&family=Noto+Naskh+Arabic:wght@400;700&family=Readex+Pro:wght@400;600&family=Scheherazade+New:wght@400;700&display=swap" rel="stylesheet">
-
   <style>
-:root { color-scheme: dark; --bg: #07080b; --surface: rgba(20, 22, 27, 0.88); --surface-elevated: #17191f; --surface-soft: #101217; --line: rgba(255, 255, 255, 0.085); --line-strong: rgba(255, 253, 239, 0.22); --text: #f5f2ea; --text-soft: #c8c4b9; --muted: #8d9098; --muted-deep: #676a72; --aura: rgba(255, 250, 220, 0.24); --danger: #ff9b98; --shadow: rgba(0, 0, 0, 0.48); --font-ar: "Noto Naskh Arabic", Arial, sans-serif; --motion-normal: 260ms; --ease-out: cubic-bezier(0.16, 1, 0.3, 1); }
-    * { box-sizing: border-box; margin: 0; padding: 0; border: 0; }
-    body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; min-height: 100dvh; overflow-x: hidden; padding-bottom: env(safe-area-inset-bottom); -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+    /* 1. TOKENS & RESET */
+    :root {
+      color-scheme: dark; --bg: #07080b; --surface: rgba(20,22,27,.88); --surface-soft: #101217;
+      --line: rgba(255,255,255,.085); --line-strong: rgba(255,253,239,.22);
+      --text: #f5f2ea; --text-soft: #c8c4b9; --muted: #8d9098; --muted-deep: #676a72;
+      --aura: rgba(255,250,220,.24); --danger: #ff9b98; --accent: #9ec5ff;
+      --shadow: rgba(0,0,0,.48); --font-ar: "Noto Naskh Arabic", Arial, sans-serif; --motion: 260ms cubic-bezier(.16,1,.3,1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; border: 0; touch-action: manipulation; }
+    body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; min-height: 100vh; overflow-x: hidden; padding-bottom: 6rem; }
     .ambient { position: fixed; border-radius: 50%; filter: blur(75px); pointer-events: none; z-index: 0; }
-    .amb-1 { top: -4rem; left: 15%; width: 14rem; height: 14rem; background: rgba(85,95,140,0.18); }
-    .amb-2 { top: 25%; right: -5rem; width: 16rem; height: 16rem; background: rgba(55,115,100,0.14); }
-    .shell { position: relative; z-index: 1; max-width: 44rem; margin: 0 auto; padding: calc(1.25rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 1.25rem max(1rem, env(safe-area-inset-left)); }
-    header.top-bar { position:relative; display:flex; align-items:center; justify-content:center; min-height:2.2rem; margin-bottom:1.15rem; }
-    .title-h1 { font-size:1rem; font-weight:600; letter-spacing:0; text-align:center; }
-    .title-h1 [lang="ar"] { font-family:var(--font-ar); font-weight:400; }
-    .top-end { position:absolute; right:0; display:flex; align-items:center; gap:0.1rem; }
-    .app-menu { position:absolute; right:0; top:100%; z-index:40; min-width:11rem; padding:.4rem; border:1px solid var(--line-strong); border-radius:.65rem; background:#17191f; box-shadow:0 1rem 2rem rgba(0,0,0,.5); }
-    .app-menu button { display:flex; align-items:center; gap:.7rem; width:100%; padding:.7rem; background:transparent; color:var(--text); text-align:left; border-radius:.4rem; cursor:pointer; }
-    .app-menu button:hover, .app-menu button[aria-current="page"] { background:rgba(255,255,255,.08); }
-    .app-menu button span { width:1.2rem; text-align:center; }
-    .icon-btn { background: transparent; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0.35rem; border-radius: 0.4rem; transition: color 0.15s; }
-    .icon-btn:hover { color: var(--text); }
-    .filter-wrap { margin-bottom: 1.15rem; }
-    .cat-bar { display: flex; gap: 0.45rem; overflow-x: auto; padding-bottom: 0.5rem; scrollbar-width: none; }
-    .cat-pill { background: var(--surface-soft); border: 1px solid var(--line); color: var(--muted); font-size: 1rem; width: 2.35rem; height: 2.35rem; padding: 0; border-radius: 999px; cursor: pointer; justify-content:center; white-space: nowrap; transition: 0.15s; display: inline-flex; align-items: center; gap: 0.35rem; }
-    .cat-pill.is-active { background: rgba(255,255,255,0.08); border-color: var(--line-strong); color: var(--text); }
-    .card-list { display: grid; gap: 0.75rem; }
-    article.trackable-card { position: relative; border: 1px solid var(--line); border-radius: 0.95rem; background: linear-gradient(145deg, rgba(24, 26, 32, 0.9), rgba(13, 15, 19, 0.94)); box-shadow: 0 1.1rem 2.8rem -2rem var(--shadow); transition: border-color 0.2s, box-shadow 0.2s; cursor: pointer; }
-    article.trackable-card.is-complete { border-color: var(--line-strong); box-shadow: 0 0 2.8rem -1.15rem rgba(255, 252, 232, 0.25), 0 1.1rem 2.8rem -2rem var(--shadow); }
-    .card-top-badges { position:absolute; top:.65rem; left:.9rem; display:flex; align-items:center; gap:.4rem; padding:0; min-height:0; pointer-events:none; z-index:1; }
-    .card-badge-marker { font-size: 0.82rem; color: var(--text-soft); }
-    .target-chip { font-size: 0.72rem; color: var(--muted); border: 1px solid var(--line); padding: 0.15rem 0.5rem; border-radius: 999px; background: rgba(255,255,255,0.03); }
-    .card-collapsed-row { display:grid; grid-template-columns:2.75rem minmax(0,1fr) 2.75rem; align-items:center; min-height:4.6rem; padding:.35rem 0; }
-    .card-main { align-self:stretch; display:grid; place-content:center; border:0; background:transparent; color:inherit; text-align:center; cursor:pointer; padding:.25rem .35rem; overflow:hidden; }
-    .card-title { font-size:.98rem; font-weight:600; color:var(--text); text-align:center; white-space:nowrap; }
-    .card-preview-arabic { font-family:var(--font-ar); direction:rtl; font-size:.9rem; color:var(--text-soft); text-align:center; white-space:nowrap; margin-top:.25rem; }
-    .completion-light { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 0; background: transparent; cursor: pointer; margin: 0 auto; }
-    .completion-core { width: 1.25rem; height: 1.25rem; border-radius: 0.35rem; border: 1.5px solid rgba(255, 255, 255, 0.25); display: grid; place-items: center; transition: 0.2s; }
-    .completion-light[aria-pressed="true"] .completion-core { background: #ffffff; border-color: #ffffff; color: #000000; box-shadow: 0 0 12px var(--aura); }
-    .save-icon { color: var(--muted); transition: color .2s; }
-    .completion-light[aria-pressed="true"] .save-icon { color: var(--text); fill: currentColor; }
-    .accordion { display: grid; grid-template-rows: 0fr; overflow: hidden; transition: grid-template-rows var(--motion-normal) var(--ease-out); }
+    .amb-1 { top: -4rem; left: 15%; width: 14rem; height: 14rem; background: rgba(85,95,140,.18); }
+    .amb-2 { top: 25%; right: -5rem; width: 16rem; height: 16rem; background: rgba(55,115,100,.14); }
+    .shell { position: relative; z-index: 1; max-width: 44rem; margin: 0 auto; padding: 1.25rem 1rem; }
+
+    /* 2. HEADER & FILTERS */
+    header.top-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.15rem; }
+    .title-h1 { font-size: 1.65rem; font-weight: 700; letter-spacing: -.02em; }
+    .top-end { display: flex; align-items: center; gap: .55rem; }
+    .eyebrow { font-size: .95rem; color: var(--muted); font-family: "Noto Kufi Arabic", var(--font-ar); }
+    .icon-btn { background: transparent; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: .35rem; border-radius: .45rem; transition: color .15s, background .15s; }
+    .icon-btn:hover { color: var(--text); background: rgba(255,255,255,.05); }
+    .filter-wrap { margin-bottom: 1.1rem; }
+    .cat-bar { display: flex; gap: .45rem; overflow-x: auto; padding-bottom: .45rem; scrollbar-width: none; }
+    .cat-pill { background: var(--surface-soft); border: 1px solid var(--line); color: var(--muted); font-size: .82rem; padding: .4rem .85rem; border-radius: 999px; cursor: pointer; white-space: nowrap; transition: .15s; display: inline-flex; align-items: center; gap: .35rem; }
+    .cat-pill.is-active { background: rgba(255,255,255,.08); border-color: var(--line-strong); color: var(--text); }
+
+    /* 3. CARDS, ACCORDION & MARKDOWN */
+    .card-list { display: grid; gap: .75rem; }
+    article.trackable-card { position: relative; border: 1px solid var(--line); border-radius: .95rem; background: linear-gradient(145deg, rgba(24,26,32,.9), rgba(13,15,19,.94)); box-shadow: 0 1.1rem 2.8rem -2rem var(--shadow); transition: border-color .2s, box-shadow .2s; }
+    article.trackable-card.is-complete { border-color: var(--line-strong); box-shadow: 0 0 2.8rem -1.15rem rgba(255,252,232,.25), 0 1.1rem 2.8rem -2rem var(--shadow); }
+    .card-top-badges { display: flex; align-items: center; justify-content: space-between; padding: .7rem .95rem .15rem; min-height: 1.7rem; }
+    .card-badge-marker { font-size: .8rem; color: var(--text-soft); }
+    .target-chip { font-size: .72rem; color: var(--muted); border: 1px solid var(--line); padding: .14rem .5rem; border-radius: 999px; background: rgba(255,255,255,.03); }
+    .card-collapsed-row { display: grid; grid-template-columns: 2.75rem minmax(0,1fr) 2.75rem; align-items: center; min-height: 4rem; }
+    .card-main { border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; padding: .25rem .35rem; overflow: hidden; }
+    .card-title { font-size: .98rem; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-preview-ar { font-family: var(--font-ar); direction: rtl; font-size: .9rem; color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: .22rem; }
+    .card-preview-tr { font-size: .82rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: .22rem; }
+    .completion-light { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; background: transparent; cursor: pointer; margin: 0 auto; }
+    .completion-core { width: 1.25rem; height: 1.25rem; border-radius: .35rem; border: 1.5px solid rgba(255,255,255,.25); display: grid; place-items: center; transition: .2s; }
+    article.trackable-card.is-complete .completion-core { background: #fff; border-color: #fff; color: #000; box-shadow: 0 0 12px var(--aura); }
+    .accordion { display: grid; grid-template-rows: 0fr; overflow: hidden; transition: grid-template-rows var(--motion); }
     article.trackable-card[data-open="true"] .accordion { grid-template-rows: 1fr; }
     .accordion-inner { min-height: 0; overflow: hidden; }
-    .card-expanded-content { margin: 0 0.85rem 0.85rem; padding: 0.4rem 0.4rem 0.2rem; border-top: 1px solid var(--line); }
-    .font-controls { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; margin: 0.3rem 0 0.6rem; }
-    .detail-block { padding: 0.75rem 0.2rem; border-bottom: 1px solid rgba(255,255,255,0.06); }
-    .detail-label { color: var(--muted-deep); font-size: 0.65rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 0.35rem; }
-    .arabic-text { font-family: var(--font-ar); direction: rtl; text-align: right; line-height: var(--f-lh, 1.8); white-space: pre-wrap; word-break: normal; }
-    .translation-text { color: var(--text-soft); font-size: 0.92rem; line-height: 1.6; }
-    .details-copy { font-size: 0.88rem; color: var(--muted); line-height: 1.5; white-space: pre-line; }
-    .source-copy { font-size: 0.82rem; color: #7f828a; font-style: italic; }
-    .card-actions { display: flex; justify-content: flex-end; gap: 0.75rem; padding: 0.75rem 0.25rem 0.25rem; }
+    .card-expanded-content { margin: 0 .85rem .85rem; padding: .4rem .4rem .2rem; border-top: 1px solid var(--line); }
+    .font-controls { display: flex; align-items: center; justify-content: flex-end; gap: .4rem; margin: .25rem 0 .5rem; }
+    .detail-block { padding: .75rem .2rem; border-bottom: 1px solid rgba(255,255,255,.06); }
+    .detail-label { color: var(--muted-deep); font-size: .65rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin-bottom: .35rem; }
+    .arabic-text { font-family: var(--font-ar); direction: rtl; text-align: right; line-height: var(--f-lh, 1.8); word-break: normal; }
+    .tr-text { color: var(--text-soft); font-size: .94rem; line-height: 1.65; }
+    .details-copy { font-size: .88rem; color: var(--muted); line-height: 1.55; }
+    .source-copy { font-size: .82rem; color: #7f828a; font-style: italic; }
+    .md-body p + p, .md-body ul + p, .md-body p + ul { margin-top: .45rem; }
+    .md-body ul { padding-inline-start: 1.2rem; display: grid; gap: .28rem; }
+    .md-body li { list-style: disc; }
+    .md-body a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; word-break: break-word; }
+    .md-body code { background: rgba(255,255,255,.08); padding: .1rem .35rem; border-radius: .3rem; font-size: .86em; }
+    .card-actions { display: flex; justify-content: flex-end; gap: .65rem; padding: .7rem .25rem .2rem; }
+
+    /* 4. BOTTOM NAV & SCREENS */
+    nav.bottom-navigation { position: fixed; left: 50%; bottom: calc(.85rem + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(18,20,25,.96); border: 1px solid var(--line); border-radius: .65rem; padding: .34rem .6rem; display: flex; gap: .6rem; z-index: 35; box-shadow: 0 1rem 3.5rem rgba(0,0,0,.5); }
+    .bottom-btn { min-width: 2.75rem; min-height: 2.75rem; background: transparent; color: var(--muted); border-radius: .5rem; display: grid; place-items: center; cursor: pointer; transition: .15s; }
+    .bottom-btn:hover { color: var(--text); }
+    .bottom-btn.is-active { color: var(--text); background: rgba(255,255,255,.07); }
     .screen-view { display: none; }
     .screen-view.is-visible { display: block; }
-    .settings-stack { display: flex; flex-direction: column; gap: 1.4rem; }
-    [hidden] { display: none !important; }
+
+    /* 5. SETTINGS & PROFILE */
+    .settings-stack { display: flex; flex-direction: column; gap: 1.35rem; }
     .settings-flat-group { display: flex; flex-direction: column; }
-    .settings-flat-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.4rem; padding: 0.5rem 0.2rem; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
-    .settings-flat-label { font-size: 0.95rem; font-weight: 500; color: var(--text); }
-    .settings-slider-wrap { display: flex; align-items: center; justify-content: flex-end; width: min(100%, 12.5rem); }
-    .settings-slider { width: 100%; height: 2.5rem; background: transparent; cursor: pointer; outline: none; -webkit-appearance: none; }
-    .settings-slider::-webkit-slider-runnable-track { width: 100%; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); }
-    .settings-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 1.25rem; height: 1.25rem; margin-top: -8px; border-radius: 999px; background: #a0a0a0; border: 2px solid var(--surface); box-shadow: 0 0 10px rgba(255, 255, 255, 0.15); cursor: pointer; }
-    .classic-checkbox-box { width: 1.25rem; height: 1.25rem; border-radius: 0.3rem; border: 1.5px solid rgba(255, 255, 255, 0.28); background: transparent; display: flex; align-items: center; justify-content: center; color: #000; cursor: pointer; transition: 0.15s; }
-    .classic-checkbox-box.is-checked { border-color: #fff; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,0.25); }
-    .settings-time-input { min-height: 2.75rem; padding: 0.35rem 0.75rem; border: 1px solid var(--line); border-radius: 0.65rem; background: rgba(255, 255, 255, 0.04); color: var(--text-soft); font-size: 1.02rem; font-weight: 550; outline: none; cursor: pointer; }
-    .font-row-list { display: flex; flex-direction: column; margin-top: 0.8rem; }
-    .font-row-item { display: flex; align-items: center; justify-content: space-between; gap: 0.85rem; width: 100%; min-height: 3.25rem; padding: 0.65rem 0.2rem; border-bottom: 1px solid rgba(255, 255, 255, 0.07); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
-    .font-row-item.is-selected .font-row-name { color: #ffffff; }
-    .font-row-name { font-size: 0.94rem; font-weight: 550; color: var(--text-soft); }
-    .font-row-style { font-size: 0.72rem; color: var(--muted-deep); }
-    .font-row-sample { font-size: clamp(1.2rem, 4.2vw, 1.38rem); line-height: 1; color: var(--text-soft); direction: rtl; }
-    dialog.drawer { position: fixed; inset: auto 0 0 0; margin: 0 auto; width: min(100%, 44rem); max-width: none; max-height: 88dvh; overflow: auto; background: #13151b; color: var(--text); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: 1.1rem 1.1rem 0 0; padding: 1.1rem 1rem calc(1.1rem + env(safe-area-inset-bottom)); box-shadow: 0 -1.5rem 4rem rgba(0,0,0,0.6); }
-    dialog.drawer::backdrop { background: rgba(0,0,0,0.68); backdrop-filter: blur(4px); }
+    .settings-flat-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.3rem; padding: .5rem .2rem; border-bottom: 1px solid rgba(255,255,255,.07); }
+    .settings-flat-label { font-size: .94rem; font-weight: 500; color: var(--text); }
+    .settings-slider-wrap { display: flex; align-items: center; justify-content: flex-end; width: min(100%, 12rem); }
+    .settings-slider { width: 100%; height: 2.4rem; background: transparent; cursor: pointer; outline: none; -webkit-appearance: none; }
+    .settings-slider::-webkit-slider-runnable-track { width: 100%; height: 4px; border-radius: 999px; background: rgba(255,255,255,.16); }
+    .settings-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 1.2rem; height: 1.2rem; margin-top: -8px; border-radius: 999px; background: #a0a0a0; border: 2px solid var(--surface); cursor: pointer; }
+    .classic-checkbox-box { width: 1.25rem; height: 1.25rem; border-radius: .3rem; border: 1.5px solid rgba(255,255,255,.28); display: flex; align-items: center; justify-content: center; color: #000; cursor: pointer; transition: .15s; }
+    .classic-checkbox-box.is-checked { border-color: #fff; background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.25); }
+    .settings-time-input { min-height: 2.6rem; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: .6rem; background: rgba(255,255,255,.04); color: var(--text-soft); font-size: 1rem; outline: none; }
+    .font-row-list { display: flex; flex-direction: column; margin-top: .6rem; }
+    .font-row-item { display: flex; align-items: center; justify-content: space-between; gap: .8rem; width: 100%; min-height: 3.15rem; padding: .6rem .2rem; border-bottom: 1px solid rgba(255,255,255,.07); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+    .font-row-item.is-selected .font-row-name { color: #fff; }
+    .font-row-name { font-size: .92rem; font-weight: 550; color: var(--text-soft); }
+    .font-row-style { font-size: .72rem; color: var(--muted-deep); }
+    .font-row-sample { font-size: clamp(1.15rem, 4vw, 1.35rem); line-height: 1; color: var(--text-soft); direction: rtl; }
+    .profile-card { border: 1px solid var(--line); border-radius: .9rem; padding: 1rem; background: linear-gradient(145deg, rgba(24,26,32,.88), rgba(13,15,19,.92)); display: flex; flex-direction: column; gap: .75rem; }
+    .profile-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+    .pill-status { font-size: .74rem; color: var(--muted); border: 1px solid var(--line); padding: .2rem .55rem; border-radius: 999px; }
+    .text-link { background: transparent; color: var(--muted); font-size: .82rem; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+    .text-link:hover { color: var(--text); }
+
+    /* 6. DIALOGS & INPUTS */
+    dialog { margin: auto; background: #13151b; color: var(--text); border: 1px solid var(--line-strong); border-radius: 1rem; padding: 1.25rem; width: min(92vw, 26rem); box-shadow: 0 2rem 5rem rgba(0,0,0,.8); }
+    dialog:modal { overscroll-behavior: contain; }
+    dialog::backdrop { background: rgba(0,0,0,.68); backdrop-filter: blur(4px); overflow: hidden; overscroll-behavior: contain; }
     .dialog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
-    .form-group { margin-bottom: 0.85rem; }
-    .form-group label { display: block; font-size: 0.76rem; color: var(--muted); text-transform: uppercase; margin-bottom: 0.35rem; }
-    input[type="text"], input[type="number"], textarea, select { width: 100%; background: var(--surface-soft); border: 1px solid var(--line); color: var(--text); padding: 0.6rem 0.75rem; border-radius: 0.5rem; font-size: 0.92rem; }
-    @media (max-width: 600px) { input[type="text"], input[type="number"], textarea, select { font-size: 16px; } }
-    input:focus, textarea:focus, select:focus { border-color: var(--line-strong); outline: none; }
-    .input-with-action { display: flex; gap: 0.4rem; }
-    .input-action-btn { padding: 0 0.85rem; background: var(--surface-soft); border: 1px solid var(--line); color: var(--text); border-radius: 0.5rem; cursor: pointer; font-size: 1.1rem; transition: 0.15s; }
-    .input-action-btn:hover { border-color: var(--line-strong); background: rgba(255,255,255,0.08); }
-    .btn-row { display:flex; gap:.5rem; margin-top:1.2rem; }
-    .btn-row .btn { flex:1; padding-inline:.55rem; }
-    .btn { padding: 0.55rem 1.1rem; border-radius: 0.5rem; font-size: 0.88rem; cursor: pointer; }
+    .dialog-head h1 { font-size: 1.1rem; font-weight: 600; }
+    .form-group { margin-bottom: .8rem; }
+    .form-group label { display: block; font-size: .74rem; color: var(--muted); text-transform: uppercase; margin-bottom: .32rem; letter-spacing: .04em; }
+    input[type="text"], input[type="email"], input[type="password"], input[type="url"], input[type="number"], textarea { width: 100%; background: var(--surface-soft); border: 1px solid var(--line); color: var(--text); padding: .6rem .75rem; border-radius: .5rem; font-size: .92rem; font-family: inherit; }
+    input:focus, textarea:focus { border-color: var(--line-strong); outline: none; }
+    .input-with-action { display: flex; gap: .4rem; }
+    .input-action-btn { padding: 0 .85rem; background: var(--surface-soft); border: 1px solid var(--line); color: var(--text); border-radius: .5rem; cursor: pointer; font-size: 1.1rem; }
+    .btn-row { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1.1rem; flex-wrap: wrap; }
+    .btn { padding: .55rem 1.05rem; border-radius: .5rem; font-size: .86rem; cursor: pointer; transition: opacity .15s; }
+    .btn:hover { opacity: .9; }
     .btn-primary { background: var(--text); color: #000; font-weight: 600; }
-    .btn-secondary { background: rgba(255,255,255,0.08); color: var(--text); }
-    #toast { position:fixed; left:50%; bottom:6rem; transform:translate(-50%,1rem); z-index:80; background:#20242c; color:var(--text); border:1px solid var(--line-strong); border-radius:.65rem; padding:.65rem .9rem; font-size:.86rem; opacity:0; transition:.18s; box-shadow:0 .7rem 2rem rgba(0,0,0,.35); }
-    #toast.show { opacity:1; transform:translate(-50%,0); }
-    #toast button { margin-left:.65rem; background:none; color:var(--text); font-weight:700; cursor:pointer; }
+    .btn-secondary { background: rgba(255,255,255,.08); color: var(--text); }
+    .auth-msg { font-size: .82rem; color: var(--danger); min-height: 1.1rem; margin-top: .35rem; text-align: center; }
+    .auth-msg.ok { color: #9ee6b8; }
+    #dlg-auth { width: min(92vw, 22.5rem); padding: 1.5rem 1.35rem; border-radius: 1.25rem; }
+    .auth-sub { font-size: .82rem; color: var(--muted); margin-top: .2rem; }
+    .btn-full { width: 100%; padding: .7rem 1rem; border-radius: .65rem; font-size: .92rem; }
   </style>
 </head>
 <body>
   <div class="ambient amb-1"></div><div class="ambient amb-2"></div>
   <main class="shell">
-
     <!-- 1. VIRDLER EKRANI -->
     <div id="screen-virds" class="screen-view is-visible">
       <header class="top-bar">
-        <h1 class="title-h1"><span lang="ar" dir="rtl">بسم الله</span> | Evrad</h1>
+        <h1 class="title-h1">Evrad <span style="font-size:.72rem;font-weight:500;color:var(--muted);vertical-align:middle;">v2.5</span></h1>
         <div class="top-end">
+          <p class="eyebrow">Bismillah</p>
+          <button class="icon-btn" id="btn-open-auth" title="Profil & Giriş">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-3.6 5-5 8-5s6.4 1.4 8 5"/></svg>
+          </button>
           <button class="icon-btn" id="btn-toggle-filters" title="Filtreler">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 9 6 6 6-6"/></svg>
           </button>
-          <button type="button" class="icon-btn" id="menu-toggle" aria-label="Menü" aria-expanded="false" aria-controls="app-menu">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-          </button>
-          <nav id="app-menu" class="app-menu" aria-label="Ana menü" hidden>
-            <button type="button" id="nav-saved"><span aria-hidden="true">★</span> Kaydedilenler</button>
-            <button type="button" id="nav-all"><span aria-hidden="true">☷</span> Tümü</button>
-            <button type="button" id="nav-add"><span aria-hidden="true">＋</span> Yeni Ekle</button>
-            <button type="button" id="nav-profile"><span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span> Profil</button>
-            <button type="button" id="nav-settings"><span aria-hidden="true">⚙</span> Ayarlar</button>
-          </nav>
         </div>
       </header>
-
-      <div class="filter-wrap" id="filter-dropdown" style="display:none;">
-        <div class="cat-bar" id="cat-filter-bar"></div>
-      </div>
-
+      <div class="filter-wrap" id="filter-dropdown" style="display:none;"><div class="cat-bar" id="cat-filter-bar"></div></div>
       <section class="card-list" id="card-list"></section>
     </div>
 
+    <!-- 2. AYARLAR & PROFIL EKRANI -->
+    <div id="screen-settings" class="screen-view">
+      <header class="top-bar"><h1 class="title-h1">Ayarlar</h1></header>
+      <div class="settings-stack">
+        <div class="profile-card" id="profile-panel"></div>
+
+        <div class="settings-flat-group">
+          <div class="settings-flat-row"><label class="settings-flat-label">Arapça Metin Boyutu</label><div class="settings-slider-wrap"><input type="range" min="0.75" max="1.5" step="0.05" id="set-fscale" class="settings-slider" /></div></div>
+          <div class="settings-flat-row"><label class="settings-flat-label">Arapça Satır Yüksekliği</label><div class="settings-slider-wrap"><input type="range" min="1.3" max="2.6" step="0.05" id="set-flh" class="settings-slider" /></div></div>
+          <div class="settings-flat-row" id="row-show-translations" style="cursor:pointer"><span class="settings-flat-label">Türkçe Açıklamaları Göster</span><div class="classic-checkbox-box" id="chk-translations">✓</div></div>
+          <div class="settings-flat-row" id="row-show-diacritics" style="cursor:pointer"><span class="settings-flat-label">Harekeleri Göster</span><div class="classic-checkbox-box" id="chk-diacritics">✓</div></div>
+          <div class="settings-flat-row" id="row-haptic" style="cursor:pointer"><span class="settings-flat-label">Dokunmatik Titreşim</span><div class="classic-checkbox-box" id="chk-haptic">✓</div></div>
+          <div class="settings-flat-row"><label class="settings-flat-label">Gün Sıfırlama Saati</label><input type="time" id="set-reset-time" class="settings-time-input" value="00:00" /></div>
+          <div class="settings-flat-row"><span class="settings-flat-label">Uygulama Olarak Kur</span><button type="button" class="btn btn-secondary" id="btn-pwa">Ana Ekrana Ekle</button></div>
+        </div>
+
+        <div>
+          <h2 style="font-size:1rem; font-weight:550; margin-bottom:.5rem;">Arapça Yazı Tipi</h2>
+          <div class="font-row-list" id="font-list"></div>
+        </div>
+
+        <footer style="text-align:center; padding:1.2rem 0;">
+          <a href="mailto:mehmedcelenk@gmail.com" style="color:var(--muted); font-size:.86rem; text-decoration:none;">mehmedcelenk@gmail.com</a>
+        </footer>
+      </div>
+    </div>
   </main>
-  <dialog id="dlg-settings" class="drawer">
-    <div class="dialog-head">
-      <h3>Ayarlar</h3>
-      <button type="button" class="icon-btn" data-close>✕</button>
-    </div>
-    <div class="settings-stack">
-      <div class="settings-flat-group">
-        <div class="settings-flat-row"><label class="settings-flat-label">Arapça Metin Boyutu</label><div class="settings-slider-wrap"><input type="range" min="0.75" max="1.5" step="0.05" id="set-fscale" class="settings-slider" /></div></div>
-        <div class="settings-flat-row"><label class="settings-flat-label">Arapça Satır Yüksekliği</label><div class="settings-slider-wrap"><input type="range" min="1.3" max="2.6" step="0.05" id="set-flh" class="settings-slider" /></div></div>
-        <div class="settings-flat-row" id="row-show-translations" style="cursor:pointer"><span class="settings-flat-label">Türkçe Mealleri Göster</span><div class="classic-checkbox-box" id="chk-translations">✓</div></div>
-        <div class="settings-flat-row" id="row-show-diacritics" style="cursor:pointer"><span class="settings-flat-label">Harekeleri Göster</span><div class="classic-checkbox-box" id="chk-diacritics">✓</div></div>
-        <div class="settings-flat-row" id="row-haptic" style="cursor:pointer"><span class="settings-flat-label">Dokunmatik Titreşim</span><div class="classic-checkbox-box" id="chk-haptic">✓</div></div>
-        <div class="settings-flat-row"><label class="settings-flat-label">Gün Sıfırlama Saati</label><input type="time" id="set-reset-time" class="settings-time-input" value="00:00" /></div>
-      </div>
-      <div><h2 style="font-size:1.05rem;font-weight:550;margin-bottom:.6rem">Arapça Yazı Tipi</h2><div class="font-row-list" id="font-list"></div></div>
-      <footer style="text-align:center;padding:1.5rem 0"><a href="mailto:mehmedcelenk@gmail.com" style="color:var(--muted);font-size:.88rem;text-decoration:none">mehmedcelenk@gmail.com</a></footer>
-    </div>
-  </dialog>
 
-  <dialog id="dlg-profile" class="drawer" aria-labelledby="profile-title">
-    <div class="dialog-head">
-      <h3 id="profile-title">Profil</h3>
-      <button type="button" class="icon-btn" data-close aria-label="Kapat">✕</button>
-    </div>
-      <div>
-        <h2 style="font-size:1.05rem;margin-bottom:.6rem">Bulut kaydı</h2>
-        <p id="cloud-status" style="color:var(--muted);margin-bottom:.7rem" role="status">Bağlantı kontrol ediliyor…</p>
-        <form id="cloud-login" class="settings-stack" style="gap:.5rem">
-          <input type="email" id="cloud-email" placeholder="E-posta" autocomplete="username" required style="width:100%;padding:.7rem;border-radius:.5rem;background:var(--surface-soft);color:var(--text);font-size:16px" />
-          <input type="password" id="cloud-password" placeholder="Şifre" autocomplete="current-password" required style="width:100%;padding:.7rem;border-radius:.5rem;background:var(--surface-soft);color:var(--text);font-size:16px" />
-          <button class="btn btn-primary" type="submit">Giriş yap</button>
-        </form>
-        <button id="cloud-logout" class="btn btn-secondary" type="button" hidden>Çıkış yap</button>
-        <button id="cloud-retry" class="btn btn-secondary" type="button" hidden>Tekrar dene</button>
-      </div>
-  </dialog>
+  <nav class="bottom-navigation">
+    <button type="button" class="bottom-btn is-active" id="nav-virds" title="Virdlerim"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83"/></svg></button>
+    <button type="button" class="bottom-btn" id="nav-add" title="Yeni Ekle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M12 5v14"/></svg></button>
+    <button type="button" class="bottom-btn" id="nav-settings" title="Ayarlar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button>
+  </nav>
 
-  <!-- Vird Ekle / Düzenle Çekmecesi -->
-  <dialog id="dlg-editor" class="drawer">
+  <!-- Vird Ekle / Düzenle Modal -->
+  <dialog id="dlg-editor" closedby="any" aria-labelledby="dlg-title">
     <div class="dialog-head">
-      <h3 id="dlg-title">Vird Ekle</h3>
-      <button type="button" class="icon-btn" data-close>✕</button>
+      <h1 id="dlg-title">Yeni Ekle</h1>
+      <button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="Kapat">✕</button>
     </div>
     <form id="form-item">
       <input type="hidden" id="item-id" />
-      <div class="form-group"><label>Başlık *</label><input type="text" id="item-title" required /></div>
-      <div class="form-group"><label>Arapça Metin</label><textarea id="item-ar" rows="3" dir="rtl" style="font-family:var(--font-ar)"></textarea></div>
-      <div class="form-group"><label>Türkçe Meali</label><textarea id="item-tr" rows="2"></textarea></div>
-      <div class="form-group"><label>Detay & Fazilet</label><textarea id="item-details" rows="2" placeholder="Okunma vakti veya fazileti..."></textarea></div>
-      <div class="form-group"><label>Kaynak</label><input type="text" id="item-source" placeholder="Örn: Tirmizî, Daavât 89" /></div>
-
-      <!-- Tekil ve Özelleştirilebilir Kategori Alanı -->
+      <div class="form-group"><label>Başlık *</label><input type="text" id="item-baslik" required autofocus /></div>
+      <div class="form-group"><label>Arapça</label><textarea id="item-arapca" rows="3" dir="rtl" style="font-family:var(--font-ar)"></textarea></div>
+      <div class="form-group"><label>Türkçe Açıklama (Markdown & - madde destekli)</label><textarea id="item-tr" rows="3" placeholder="- Madde 1&#10;- Madde 2"></textarea></div>
+      <div class="form-group"><label>Not</label><textarea id="item-detay" rows="2" placeholder="Okunma vakti veya not..."></textarea></div>
+      <div class="form-group"><label>Kaynak</label><input type="text" id="item-kaynak" placeholder="Örn: Tâhâ 114 — https://..." /></div>
       <div class="form-group">
-        <label>Kategoriler (virgülle ayırın: 🤲 Dua, 📿 Zikir)</label>
+        <label>Kategori</label>
         <div class="input-with-action">
-          <input type="text" id="item-cat-input" list="cat-datalist" placeholder="Örn: 📿 Zikir, Sabah, İstiğfar..." />
+          <input type="text" id="item-cat-input" list="cat-datalist" placeholder="Örn: 🤲 Dua, 📿 Zikir..." />
           <datalist id="cat-datalist"></datalist>
-          <button type="button" class="input-action-btn" id="btn-add-cat-only" title="Sadece Kategoriyi Ekle">+</button>
+          <button type="button" class="input-action-btn" id="btn-add-cat-only" title="Kategoriyi Ekle">+</button>
         </div>
       </div>
-
-      <!-- Hedef Sayı ve Birim -->
-      <div class="form-group" style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem">
+      <div class="form-group" style="display:grid; grid-template-columns:1fr 1fr; gap:.5rem">
         <div><label>Hedef Adet</label><input type="number" id="item-target" min="1" placeholder="Sınırsız (∞)" /></div>
-        <div><label>Hedef Birimi</label><input type="text" id="item-unit" placeholder="Örn: defa, kez, sayfa" /></div>
+        <div><label>Hedef Birim</label><input type="text" id="item-unit" placeholder="defa, kez" /></div>
       </div>
-
-      <div class="form-group" id="paste-wrap" hidden><label>Toplu İçe Aktar</label><textarea id="paste-box" rows="2" placeholder="Buraya yapıştır…"></textarea></div>
       <div class="btn-row">
-        <button type="button" class="btn btn-secondary" data-close>İptal</button>
-        <button type="button" class="btn btn-secondary" id="btn-paste-import">Panodan Ekle</button>
+        <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">İptal</button>
         <button type="submit" class="btn btn-primary">Kaydet</button>
       </div>
     </form>
   </dialog>
 
-  <div id="toast" role="status" aria-live="polite"></div>
+  <!-- Giriş / Kayıt / Supabase Modal -->
+  <dialog id="dlg-auth" closedby="any" aria-labelledby="auth-title">
+    <div class="dialog-head" style="align-items:flex-start; margin-bottom:1.15rem;">
+      <div><h1 id="auth-title">Giriş Yap</h1><p class="auth-sub">Bulut yedekleme için devam et</p></div>
+      <button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="Kapat">✕</button>
+    </div>
+    <form id="form-auth">
+      <div class="form-group"><input type="email" id="auth-email" placeholder="E-posta" required autocomplete="email" autofocus /></div>
+      <div class="form-group"><input type="password" id="auth-pass" placeholder="Şifre" required minlength="6" autocomplete="current-password" /></div>
+      <button type="submit" class="btn btn-primary btn-full" id="btn-auth-submit" style="margin-top:.25rem;">Giriş Yap</button>
+      <div class="auth-msg" id="auth-msg"></div>
+      <div style="text-align:center; margin-top:.65rem;">
+        <button type="button" class="text-link" id="btn-auth-mode">Hesabın yok mu? Kayıt ol</button>
+      </div>
+    </form>
+  </dialog>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <!-- iOS Ana Ekrana Ekle Modal -->
+  <dialog id="dlg-pwa" closedby="any" aria-labelledby="pwa-title">
+    <div class="dialog-head"><h1 id="pwa-title">Ana Ekrana Ekle</h1><button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="Kapat">✕</button></div>
+    <div class="tr-text md-body" style="font-size:.9rem;"><ul>
+      <li>① Bu siteyi Safari'de (veya varsayılan tarayıcınızda) açın.</li>
+      <li>② Paylaş butonuna dokunun (iPhone'da altta, iPad'de sağ üstte yukarı oklu kare).</li>
+      <li>③ "Ana Ekrana Ekle" seçeneğini seçin.</li>
+      <li>④ "Web Uygulaması Olarak Aç" seçeneğinin açık olduğundan emin olun, ardından "Ekle"ye dokunun.</li>
+    </ul></div>
+  </dialog>
+
   <script>
+    /* ==========================================================================
+       LAYER 2: STORE, DEFAULTS & SUPABASE SYNC
+       ========================================================================== */
+    const SB_DEFAULT_URL = ""; // İsterseniz doğrudan Supabase URL'nizi yazabilirsiniz
+    const SB_DEFAULT_KEY = ""; // İsterseniz doğrudan Supabase Anon Key'inizi yazabilirsiniz
     const FONT_SCALES = ["1.55rem", "1.9rem", "2.3rem", "2.8rem", "3.3rem"];
     const FONTS = [
       { id: "noto", name: "Noto Naskh Arabic", style: "Geleneksel · Nesih", family: "Noto Naskh Arabic" },
@@ -228,476 +290,446 @@ UI eventleri mümkün olduğunca delegation ile yönetilir; tekrar eden kod help
       { id: "amiri", name: "Amiri", style: "Klasik · Klasik Baskı", family: "Amiri" },
       { id: "scheherazade", name: "Scheherazade New", style: "Akıcı · Geleneksel", family: "Scheherazade New" }
     ];
-
-    const DEFAULT_CATEGORIES = ["📿 Zikir", "🤲 Dua", "📜 Salavat", "Sabah", "Akşam"];
+    const DEFAULT_CATEGORIES = ["🤲 Dua", "📿 Zikir", "📜 Salavat", "Sabah", "Akşam"];
     const DEFAULT_DATA = [
-      {
-        id: "hepsini-kapsayan-dua",
-        title: "Hepsini Kapsayan Dua",
-        arabic_text: "اَللَّهُمَّ إِنِّي أَسْأَلُكَ مِنْ خَيْرِ مَا سَأَلَكَ مِنْهُ نَبِيُّكَ مُحَمَّدٌ، صَلَّى اللهُ عَلَيْهِ وَسَلَّمَ، وَنَعُوذُ بِكَ مِنْ شَرِّ مَا اسْتَعَاذَ مِنْهُ نَبِيُّكَ مُحَمَّدٌ، صَلَّى اللهُ عَلَيْهِ وَسَلَّمَ، وَأَنْتَ الْمُسْتَعَانُ، وَعَلَيْكَ الْبَلَاغُ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ",
-        translation: "Allahım! Peygamber’in Muhammed sallallahu aleyhi ve sellem’in senden dilediği hayırları ben de dilerim. Peygamber’in Muhammed sallallahu aleyhi ve sellem’in sana sığındığı şerlerden biz de sana sığınırız.",
-        details: "Sabah ve akşam okunabilecek dualar.",
-        source: "Tirmizî, Daavât 89",
-        category: "🤲 Dua",
-        target_count: null,
-        target_unit: "",
-        card_font_level: 2,
-        completed: false,
-        last_completed_date: ""
-      }
+      { id: "giris", baslik: "Giriş", kategori: "🤲 Dua",
+        arapca: "- بِسْمِ اللهِ الرَّحْمٰنِ الرَّحِيمِ\n- اَلْحَمْدُ لِلّٰهِ رَبِّ الْعَالَمِينَ\n- اَللّٰهُمَّ صَلِّ عَلٰى سَيِّدِنَا مُحَمَّدٍ وَعَلٰى اٰلِ سَيِّدِنَا مُحَمَّدٍ\n- أَسْتَغْفِرُ اللهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ",
+        turkce_aciklama: "- **Besmele:** Rahmân ve Rahîm olan Allah'ın adıyla.\n- **Hamd:** Hamd, âlemlerin Rabbi Allah'a mahsustur.\n- **Salavat:** Allah'ım, Efendimiz Muhammed'e ve âline salât eyle.\n- **İstiğfar:** Yüce Allah'tan bağışlanma diler, O'na tövbe ederim.",
+        detay: "Duaya besmele, hamd, salavat ve istiğfar ile başlangıç.", kaynak: "" },
+      { id: "taha-114", baslik: "Tâhâ 114", kategori: "🤲 Dua", arapca: "رَبِّ زِدْنِي عِلْمًا",
+        turkce_aciklama: "Rabbim! İlmimi artır.", detay: "İlim, anlayış ve hikmet artışı için.",
+        kaynak: "Tâhâ Suresi 114 — https://kuran.diyanet.gov.tr/tefsir/T%C3%A2-H%C3%A2-suresi/2462/114-ayet-tefsiri" },
+      { id: "hepsini-kapsayan-dua", baslik: "Hepsini Kapsayan Dua", kategori: "🤲 Dua",
+        arapca: "اَللَّهُمَّ إِنِّي أَسْأَلُكَ مِنْ خَيْرِ مَا سَأَلَكَ مِنْهُ نَبِيُّكَ مُحَمَّدٌ، صَلَّى اللهُ عَلَيْهِ وَسَلَّمَ، وَنَعُوذُ بِكَ مِنْ شَرِّ مَا اسْتَعَاذَ مِنْهُ نَبِيُّكَ مُحَمَّدٌ، صَلَّى اللهُ عَلَيْهِ وَسَلَّمَ، وَأَنْتَ الْمُسْتَعَانُ، وَعَلَيْكَ الْبَلَاغُ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ",
+        turkce_aciklama: "Allah'ım! Peygamber'in Muhammed'in (s.a.v.) senden dilediği hayırları ben de dilerim. Onun sana sığındığı şerlerden ben de sana sığınırım. Yardım ancak sendendir, ulaştırmak sana aittir. Güç ve kuvvet ancak Allah'tandır.",
+        detay: "Sabah ve akşam okunabilecek kapsamlı nebevî dua.", kaynak: "Tirmizî, Daavât 89" },
+      { id: "rabbena", baslik: "Rabbenâ Âtinâ", kategori: "🤲 Dua",
+        arapca: "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ",
+        turkce_aciklama: "Rabbimiz! Bize dünyada da iyilik ver, ahirette de iyilik ver ve bizi ateş azabından koru.",
+        detay: "Peygamber Efendimizin (s.a.v.) en çok okuduğu dua.",
+        kaynak: "Bakara Suresi 201 — https://kuran.diyanet.gov.tr/tefsir/Bakara-suresi/208/201-ayet-tefsiri" },
+      { id: "kolaylik-duasi", baslik: "Kolaylık & Ferahlık Duası", kategori: "🤲 Dua",
+        arapca: "- رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي\n- اَللّٰهُمَّ لَا سَهْلَ إِلَّا مَا جَعَلْتَهُ سَهْلًا",
+        turkce_aciklama: "- Rabbim! Göğsüme genişlik ver, işimi kolaylaştır.\n- Allah'ım, senin kolaylaştırdığından başka kolaylık yoktur. Dilersen zoru kolaylaştırırsın.",
+        detay: "Yeni işlere başlarken ve daraldığında.",
+        kaynak: "Tâhâ 25-26 — https://kuran.diyanet.gov.tr/tefsir/T%C3%A2-H%C3%A2-suresi/2373/25-28-ayet-tefsiri" },
+      { id: "huzur-afiyet", baslik: "Huzur, Şifa ve Afiyet Duası", kategori: "🤲 Dua", arapca: "",
+        turkce_aciklama: "- Allah'ım! Benden, ailemden ve sevdiklerimden her türlü hastalığı, kederi ve sıkıntıyı gider.\n- Bize helal rızık, kalp huzuru, beden sağlığı ve hayırlı bir ömür nasip eyle.\n- Bizi göz açıp kapayıncaya kadar bile nefsimize bırakma.",
+        detay: "Günlük Türkçe okunabilir dua.", kaynak: "" },
+      { id: "isimler", baslik: "İsimler", kategori: "🤲 Dua", arapca: "",
+        turkce_aciklama: "- Annem, Babam, Nisa, Ebru, Alpaslan, Feyzullah\n- Anneannem, Dedem, Babaannem, Dedem",
+        detay: "Duada anılacak isimler.", kaynak: "" },
+      { id: "beddua", baslik: "Beddua", kategori: "🤲 Dua", arapca: "",
+        turkce_aciklama: "- Onların bu üstünlüğü sağladığı elektronik aksamları bozan doğal afet indir Ya Rabbim.\n- Tuzaklarını kendi başlarına çevir.\n- Güçlerini, birliklerini ve düzenlerini dağıt.\n- Kalplerine korku, saflarına ayrılık düşür.\n- Zulümle kurdukları sistemleri başlarına yık.\n- Mazlumların ahını yerde bırakma, haklarını misliyle al.\n- Kibirlerini kır, hesaplarını boşa çıkar.\n- Teknoloji ve silah üstünlüklerini etkisiz kıl.\n- Kendi elleriyle kendi sonlarını hazırlasınlar.\n- Yeryüzünde bozgunculuk çıkaranlara fırsat verme.\n- Görünmez ordularınla mazlumlara yardım et.\n- Hasbünallâhu ve ni'mel vekîl; Allah bize yeter, O ne güzel vekildir.",
+        detay: "", kaynak: "" },
+      { id: "kapanis", baslik: "Kapanış", kategori: "🤲 Dua",
+        arapca: "- لَا إِلٰهَ إِلَّا اللهُ مُحَمَّدٌ رَسُولُ اللهِ\n- أَسْتَغْفِرُ اللهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ\n- اَللّٰهُمَّ صَلِّ عَلٰى سَيِّدِنَا مُحَمَّدٍ وَعَلٰى اٰلِ سَيِّدِنَا مُحَمَّدٍ\n- وَالْحَمْدُ لِلّٰهِ رَبِّ الْعَالَمِينَ",
+        turkce_aciklama: "- **Tevhid:** Allah'tan başka ilah yoktur, Muhammed (s.a.v.) O'nun elçisidir.\n- **İstiğfar:** Yüce Allah'tan bağışlanma diler, O'na tövbe ederim.\n- **Salavat:** Allah'ım, Efendimiz Muhammed'e ve âline salât eyle.\n- **Hamd & Âmin:** Hamd, âlemlerin Rabbi Allah'a mahsustur. Âmin.",
+        detay: "Duayı tevhid, istiğfar, salavat ve hamd ile bitiriş.", kaynak: "" }
     ];
 
-    const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
+    function normalizeItem(v) {
+      return {
+        id: v.id || ("vird-" + Date.now()), baslik: v.baslik ?? v.title ?? "İsimsiz",
+        arapca: v.arapca ?? v.arabic_text ?? "", turkce_aciklama: v.turkce_aciklama ?? v.translation ?? "",
+        detay: v.detay ?? v.details ?? "", kaynak: v.kaynak ?? v.source ?? "",
+        kategori: v.kategori ?? v.category ?? "", hedef_adet: v.hedef_adet ?? v.target_count ?? null,
+        hedef_birim: v.hedef_birim ?? v.target_unit ?? "", card_font_level: v.card_font_level ?? 2,
+        tamamlandi: v.tamamlandi ?? v.completed ?? false, son_tamamlanma: v.son_tamamlanma ?? v.last_completed_date ?? "",
+        updated_at: v.updated_at || new Date().toISOString()
+      };
+    }
+
+    function loadInitialVirds() {
+      const saved = JSON.parse(localStorage.getItem("evrad_virds") || "null");
+      const deleted = new Set(JSON.parse(localStorage.getItem("evrad_deleted_ids") || "[]"));
+      if (!saved) { localStorage.setItem("evrad_seed_ver", "4"); return DEFAULT_DATA.map(normalizeItem); }
+      const list = saved.map(normalizeItem), ver = Number(localStorage.getItem("evrad_seed_ver") || "0");
+      const byId = new Map(list.map(x => [x.id, x]));
+      DEFAULT_DATA.forEach(d => {
+        if (deleted.has(d.id)) return;
+        if (!byId.has(d.id)) list.push(normalizeItem(d));
+        else if (ver < 4 && ["giris", "kapanis", "beddua", "kolaylik-duasi"].includes(d.id)) {
+          Object.assign(byId.get(d.id), { arapca: d.arapca, turkce_aciklama: d.turkce_aciklama });
+        }
+      });
+      localStorage.setItem("evrad_seed_ver", "4");
+      return list;
+    }
+
     const Store = {
       state: {
-        view: "saved",
-        catFilter: "all",
-        categories: load("evrad_categories", [...DEFAULT_CATEGORIES]),
-        virds: load("evrad_virds", DEFAULT_DATA),
-        prefs: Object.assign({
-          fscale: 1.0,
-          flh: 1.8,
-          activeFontId: "noto",
-          showTranslations: true,
-          showDiacritics: true,
-          hapticEnabled: true,
-          resetTime: "00:00"
-        }, load("evrad_prefs", {}))
+        activeTab: "virds", catFilter: "all", authMode: "login", user: null, syncStatus: "Yerel",
+        categories: JSON.parse(localStorage.getItem("evrad_categories") || "null") || DEFAULT_CATEGORIES,
+        virds: loadInitialVirds(),
+        deletedIds: JSON.parse(localStorage.getItem("evrad_deleted_ids") || "[]"),
+        sb: Object.assign({ url: SB_DEFAULT_URL, key: SB_DEFAULT_KEY }, JSON.parse(localStorage.getItem("evrad_sb") || "{}")),
+        prefs: Object.assign({ fscale: 1.0, flh: 1.8, activeFontId: "noto", showTranslations: true, showDiacritics: true, hapticEnabled: true, resetTime: "00:00" }, JSON.parse(localStorage.getItem("evrad_prefs") || "{}"))
       },
       save() {
-        try { localStorage.setItem("evrad_virds", JSON.stringify(this.state.virds)); localStorage.setItem("evrad_categories", JSON.stringify(this.state.categories)); localStorage.setItem("evrad_prefs", JSON.stringify(this.state.prefs)); }
-        catch (e) { console.error("Yerel kayıt başarısız:", e); }
-        cloudChanged();
+        localStorage.setItem("evrad_virds", JSON.stringify(this.state.virds));
+        localStorage.setItem("evrad_categories", JSON.stringify(this.state.categories));
+        localStorage.setItem("evrad_deleted_ids", JSON.stringify(this.state.deletedIds));
+        localStorage.setItem("evrad_prefs", JSON.stringify(this.state.prefs));
+        localStorage.setItem("evrad_sb", JSON.stringify(this.state.sb));
       },
       addCategory(cat) {
-        const trimmed = cat.trim();
-        if (trimmed && !this.state.categories.includes(trimmed)) this.state.categories.push(trimmed);
+        const t = cat.trim();
+        if (t && !this.state.categories.includes(t)) { this.state.categories.push(t); this.save(); }
       },
       getTodayKey() {
-        const now = new Date();
-        const [rH, rM] = this.state.prefs.resetTime.split(":").map(Number);
-        const resetDate = new Date(now);
-        resetDate.setHours(rH, rM, 0, 0);
-        if (now < resetDate) resetDate.setDate(resetDate.getDate() - 1);
-        return [resetDate.getFullYear(), resetDate.getMonth()+1, resetDate.getDate()].map((n,i)=>String(n).padStart(i ? 2 : 4, "0")).join("-");
+        const now = new Date(), [h, m] = this.state.prefs.resetTime.split(":").map(Number);
+        const r = new Date(now); r.setHours(h, m, 0, 0);
+        if (now < r) r.setDate(r.getDate() - 1);
+        return r.toISOString().slice(0, 10);
       }
     };
+    Store.save();
+
+    /* Optional Lazy Supabase Client */
+    let sbClient = null;
+    async function getSupabase() {
+      const { url, key } = Store.state.sb;
+      if (!url || !key) return null;
+      if (sbClient && sbClient._url === url && sbClient._key === key) return sbClient;
+      const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
+      sbClient = createClient(url, key);
+      sbClient._url = url; sbClient._key = key;
+      return sbClient;
+    }
+
+    async function initAuth() {
+      const sb = await getSupabase().catch(() => null);
+      if (!sb) return renderAuth();
+      const { data } = await sb.auth.getSession();
+      Store.state.user = data?.session?.user || null;
+      if (Store.state.user) await syncCloud();
+      renderAuth();
+    }
+
+    async function syncCloud() {
+      const sb = await getSupabase().catch(() => null);
+      if (!sb || !Store.state.user) return;
+      Store.state.syncStatus = "Senkronize ediliyor..."; renderAuth();
+      try {
+        const uid = Store.state.user.id;
+        const rows = Store.state.virds.map(v => ({ ...v, user_id: uid }));
+        if (rows.length) await sb.from("virds").upsert(rows, { onConflict: "id" });
+        const { data, error } = await sb.from("virds").select("*").eq("user_id", uid);
+        if (error) throw error;
+        if (data?.length) {
+          const map = new Map(Store.state.virds.map(v => [v.id, v]));
+          data.forEach(r => {
+            const cur = map.get(r.id);
+            if (!cur || (r.updated_at || "") >= (cur.updated_at || "")) map.set(r.id, normalizeItem(r));
+          });
+          Store.state.virds = [...map.values()];
+          Store.save(); renderCards();
+        }
+        Store.state.syncStatus = "Bulut güncel";
+      } catch (e) { Store.state.syncStatus = "Hata: " + (e.message || "bağlantı"); }
+      renderAuth();
+    }
+
+    /* ==========================================================================
+       LAYER 3: PURE RENDERERS & SAFE MARKDOWN
+       ========================================================================== */
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+    function inlineMd(line) {
+      return esc(line)
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+        .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>')
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+        .replace(/`([^`]+)`/g, "<code>$1</code>");
+    }
+    function renderMd(raw) {
+      if (!raw) return "";
+      let html = "", inList = false, para = [];
+      const flush = () => { if (para.length) { html += `<p>${para.join("<br>")}</p>`; para = []; } };
+      const close = () => { if (inList) { html += "</ul>"; inList = false; } };
+      for (const l of String(raw).replace(/\r\n/g, "\n").split("\n")) {
+        const m = l.match(/^\s*[-•]\s+(.*)$/);
+        if (m) { flush(); if (!inList) { html += "<ul>"; inList = true; } html += `<li>${inlineMd(m[1])}</li>`; }
+        else if (!l.trim()) { flush(); close(); }
+        else { close(); para.push(inlineMd(l)); }
+      }
+      flush(); close(); return html;
+    }
 
     function applyTypography() {
       document.documentElement.style.setProperty("--f-scale", Store.state.prefs.fscale);
       document.documentElement.style.setProperty("--f-lh", Store.state.prefs.flh);
-      const font = FONTS.find(f => f.id === Store.state.prefs.activeFontId) || FONTS[0];
-      document.documentElement.style.setProperty("--font-ar", `"${font.family}", Arial, sans-serif`);
+      const f = FONTS.find(x => x.id === Store.state.prefs.activeFontId) || FONTS[0];
+      document.documentElement.style.setProperty("--font-ar", `"${f.family}", Arial, sans-serif`);
     }
     applyTypography();
 
     function formatDiacritics(text) {
-      if (!text || Store.state.prefs.showDiacritics) return text;
-      return text.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "");
+      return (!text || Store.state.prefs.showDiacritics) ? text : text.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "");
     }
 
-    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-    const clip = s => { const a=[...String(s ?? "")]; return a.length > 15 ? a.slice(0,15).join("") + "..." : a.join(""); };
-    const toast = (msg, undo) => { const el=document.getElementById("toast"); el.textContent=msg; if(undo){ const b=document.createElement("button"); b.textContent="Geri al"; b.onclick=()=>{undo(); el.classList.remove("show")}; el.append(b); } el.classList.add("show"); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove("show"),2200); };
-    const makeVird = (raw, i=0) => ({
-      id: crypto.randomUUID?.() || `vird-${Date.now()}-${i}`,
-      title: String(raw.title ?? raw.baslik ?? raw.name ?? raw.ad ?? "").trim(),
-      arabic_text: String(raw.arabic_text ?? raw.arabic ?? raw.arapca ?? raw.ar ?? "").trim(),
-      translation: String(raw.translation ?? raw.meal ?? raw.turkce ?? raw.tr ?? "").trim(),
-      details: String(raw.details ?? raw.detay ?? raw.fazilet ?? "").trim(),
-      source: String(raw.source ?? raw.kaynak ?? "").trim(),
-      category: String(raw.category ?? raw.kategori ?? "📿 Zikir").trim() || "📿 Zikir",
-      target_count: Number(raw.target_count ?? raw.target ?? raw.hedef ?? raw.adet) || null,
-      target_unit: String(raw.target_unit ?? raw.unit ?? raw.birim ?? "").trim(),
-      card_font_level: 2, completed: false, saved: true, last_completed_date: "", updated_at: new Date().toISOString()
-    });
-    function parseClipboard(text) {
-      text = text.trim(); if (!text) return [];
-      try { const j = JSON.parse(text); return (Array.isArray(j) ? j : [j]).map(makeVird).filter(v => v.title || v.arabic_text); } catch {}
-      const rows = text.split(/\n+/).map(x => x.trim()).filter(Boolean);
-      if (rows.some(r => r.includes("|") || r.includes("\t"))) return rows.map((r,i) => {
-        const [title, arabic_text="", target="", category="📿 Zikir", translation="", source=""] = r.split(r.includes("\t") ? "\t" : "|").map(x => x.trim());
-        return makeVird({title, arabic_text, target, category, translation, source}, i);
-      }).filter(v => v.title || v.arabic_text);
-      return rows.map((r,i) => makeVird(/[\u0600-\u06FF]/.test(r) ? {title:r, arabic_text:r} : {title:r}, i));
-    }
-    const categoryIcon = s => (String(s || "").match(/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u) || [{Sabah:"🌅",Akşam:"🌙"}[s] || "◦"])[0];
-    const categoriesOf = v => Array.isArray(v.category) ? v.category : String(v.category || "").split(",").map(c => c.trim()).filter(Boolean);
     function renderFilters() {
-      const bar = document.getElementById("cat-filter-bar");
-      document.getElementById("cat-datalist").innerHTML = Store.state.categories.map(c => `<option value="${esc(c)}">`).join("");
-      bar.innerHTML = `<button type="button" class="cat-pill ${Store.state.catFilter === 'all' ? 'is-active' : ''}" data-all="1" title="Tümü" aria-label="Tümü">✨</button>` +
-        Store.state.categories.map((c, i) => `<button type="button" class="cat-pill ${Store.state.catFilter === c ? 'is-active' : ''}" data-cat-index="${i}" title="${esc(c)}" aria-label="${esc(c)}">${categoryIcon(c)}</button>`).join("");
+      const bar = document.getElementById("cat-filter-bar"), dl = document.getElementById("cat-datalist");
+      bar.innerHTML = `<button type="button" class="cat-pill ${Store.state.catFilter === "all" ? "is-active" : ""}" data-cat="all">Tümü</button>` +
+        Store.state.categories.map(c => `<button type="button" class="cat-pill ${Store.state.catFilter === c ? "is-active" : ""}" data-cat="${esc(c)}">${esc(c)}</button>`).join("");
+      dl.innerHTML = Store.state.categories.map(c => `<option value="${esc(c)}">`).join("");
     }
 
-    let activeSpeech = null;
     function renderCards() {
-      const today = Store.getTodayKey();
-      const listEl = document.getElementById("card-list");
-      const open = new Set([...listEl.querySelectorAll('[data-open="true"]')].map(x => x.dataset.id));
-      const savedView = Store.state.view === "saved";
-      const filtered = Store.state.virds.filter(v => (!savedView || v.saved === true) && (Store.state.catFilter === "all" || categoriesOf(v).includes(Store.state.catFilter)));
-
+      const today = Store.getTodayKey(), listEl = document.getElementById("card-list");
+      const filtered = Store.state.catFilter === "all" ? Store.state.virds : Store.state.virds.filter(v => v.kategori === Store.state.catFilter);
       if (!filtered.length) {
-        const emptySaved = savedView && !Store.state.virds.some(v => v.saved === true);
-        listEl.innerHTML = `<div style="text-align:center; padding:3.5rem 1rem; color:var(--muted)">${emptySaved ? 'Henüz kaydedilmiş vird yok.<br><button type="button" class="btn btn-secondary" data-action="show-all" style="margin-top:1rem">Tümüne Git</button>' : 'Bu kategoride vird bulunmuyor.'}</div>`;
+        listEl.innerHTML = `<div style="text-align:center; padding:3.5rem 1rem; color:var(--muted)">Bu kategoride kayıt yok.<br>Alttaki <b>+</b> butonuna dokunarak ekleyebilirsiniz.</div>`;
         return;
       }
-
       listEl.innerHTML = filtered.map(v => {
-        const isDone = v.completed && v.last_completed_date === today;
-        const checked = savedView ? isDone : v.saved === true;
-        const title = v.title || "İsimsiz", arFormatted = formatDiacritics(v.arabic_text);
+        const isDone = v.tamamlandi && v.son_tamamlanma === today;
+        const ar = formatDiacritics(v.arapca);
         const fontLvl = v.card_font_level ?? 2;
-        const targetText = v.target_count ? `${v.target_count} ${v.target_unit || ''}`.trim() : "∞";
-        const isOpen = open.has(v.id);
-
+        const target = v.hedef_adet ? `${v.hedef_adet} ${v.hedef_birim || ""}`.trim() : "∞";
+        const preview = ar
+          ? `<p class="card-preview-ar">${esc(ar.split("\n")[0])}</p>`
+          : (v.turkce_aciklama ? `<p class="card-preview-tr">${esc(v.turkce_aciklama.replace(/^\s*-\s*/, "").split("\n")[0])}</p>` : "");
         return `
-          <article class="trackable-card ${savedView && isDone ? 'is-complete' : ''}" data-id="${esc(v.id)}" data-open="${isOpen}">
+          <article class="trackable-card ${isDone ? "is-complete" : ""}" data-id="${esc(v.id)}" data-open="false">
             <div class="card-top-badges">
-              <span class="card-badge-marker" title="${esc(categoriesOf(v).join(', '))}">${categoriesOf(v).map(categoryIcon).join(' ')}</span>
-              <span class="target-chip">${esc(targetText)}</span>
+              <span class="card-badge-marker">${esc(v.kategori || "")}</span>
+              <span class="target-chip">${esc(target)}</span>
             </div>
             <div class="card-collapsed-row">
               <div style="width:2.75rem"></div>
-              <button type="button" class="card-main" data-action="expand" aria-expanded="${isOpen}">
-                <h3 class="card-title">${esc(clip(title))}</h3>
-                ${arFormatted ? `<p class="card-preview-arabic">${esc(clip(arFormatted))}</p>` : ''}
+              <button type="button" class="card-main" onclick="Actions.toggleExpand('${esc(v.id)}')">
+                <h3 class="card-title">${esc(v.baslik || "İsimsiz")}</h3>
+                ${preview}
               </button>
-              <button type="button" class="completion-light" data-action="${savedView ? 'check' : 'save'}" data-id="${esc(v.id)}" aria-label="${savedView ? 'Tamamlandı' : checked ? 'Kaydedilenlerden çıkar' : 'Kaydedilenlere ekle'}" aria-pressed="${checked}">
-                ${savedView ? `<span class="completion-core">${checked ? '✓' : ''}</span>` : `<svg class="save-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h12v17l-6-4-6 4z"/></svg>`}
+              <button type="button" class="completion-light" onclick="Actions.toggleCheck('${esc(v.id)}')" aria-label="Tamamla">
+                <span class="completion-core">${isDone ? "✓" : ""}</span>
               </button>
             </div>
-
-            <div class="accordion">
-              <div class="accordion-inner">
-                <div class="card-expanded-content">
-                  ${[...title].length > 15 ? `<div class="detail-block"><div class="detail-label">Başlık</div><div class="translation-text">${esc(title)}</div></div>` : ''}
-                  ${arFormatted ? `
-                    <div class="detail-block">
-                      <div class="font-controls">
-                        <button type="button" class="icon-btn" data-action="font-down" data-id="${esc(v.id)}" ${fontLvl <= 0 ? 'disabled style="opacity:0.25"' : ''} title="Yazıyı Küçült">
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg>
-                        </button>
-                        <button type="button" class="icon-btn" data-action="font-up" data-id="${esc(v.id)}" ${fontLvl >= 4 ? 'disabled style="opacity:0.25"' : ''} title="Yazıyı Büyüt">
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-                        </button>
-                        <button type="button" class="icon-btn" data-action="audio" data-id="${esc(v.id)}" title="${activeSpeech?.id === v.id ? 'Okumayı durdur' : 'Arapça oku'}" aria-label="${activeSpeech?.id === v.id ? 'Okumayı durdur' : 'Arapça oku'}" aria-pressed="${activeSpeech?.id === v.id}">
-                          ${activeSpeech?.id === v.id ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>' : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L5.413 8.587H2.5A1.5 1.5 0 0 0 1 10.087v3.826a1.5 1.5 0 0 0 1.5 1.5h2.913l4.384 4.383A.705.705 0 0 0 11 19.298V4.702z"/><path d="M16 9a5 5 0 0 1 0 6"/></svg>'}
-                        </button>
-                      </div>
-                      <div class="arabic-text" style="font-size: calc(${FONT_SCALES[fontLvl]} * var(--f-scale, 1));">${esc(arFormatted)}</div>
-                    </div>
-                  ` : ''}
-
-                  ${(Store.state.prefs.showTranslations && v.translation) ? `
-                    <div class="detail-block">
-                      <div class="detail-label">Meal</div>
-                      <div class="translation-text">${esc(v.translation)}</div>
-                    </div>
-                  ` : ''}
-
-                  ${v.details ? `
-                    <div class="detail-block">
-                      <div class="detail-label">Fazilet & Not</div>
-                      <div class="details-copy">${esc(v.details)}</div>
-                    </div>
-                  ` : ''}
-
-                  ${v.source ? `
-                    <div class="detail-block">
-                      <div class="detail-label">Kaynak</div>
-                      <div class="source-copy">${esc(v.source)}</div>
-                    </div>
-                  ` : ''}
-
-                  <div class="card-actions">
-                    <button type="button" class="icon-btn" data-action="edit" data-id="${esc(v.id)}" title="Düzenle">
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
-                    </button>
-                    <button type="button" class="icon-btn" style="color:var(--danger)" data-action="delete" data-id="${esc(v.id)}" title="Sil">
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-                    </button>
-                  </div>
+            <div class="accordion"><div class="accordion-inner"><div class="card-expanded-content">
+              ${ar ? `<div class="detail-block">
+                <div class="detail-label" style="display:flex; justify-content:space-between; align-items:center;">
+                  <span>Arapça</span>
+                  <span class="font-controls" style="margin:0;">
+                    <button type="button" class="icon-btn" onclick="Actions.changeCardFontSize('${esc(v.id)}', -1)" ${fontLvl <= 0 ? 'disabled style="opacity:.25"' : ""} title="Küçült">−</button>
+                    <button type="button" class="icon-btn" onclick="Actions.changeCardFontSize('${esc(v.id)}', 1)" ${fontLvl >= 4 ? 'disabled style="opacity:.25"' : ""} title="Büyüt">+</button>
+                  </span>
                 </div>
+                <div class="arabic-text md-body" style="font-size: calc(${FONT_SCALES[fontLvl]} * var(--f-scale, 1));">${renderMd(ar)}</div>
+              </div>` : ""}
+              ${(Store.state.prefs.showTranslations && v.turkce_aciklama) ? `<div class="detail-block">
+                <div class="detail-label">Türkçe Açıklama</div>
+                <div class="tr-text md-body">${renderMd(v.turkce_aciklama)}</div>
+              </div>` : ""}
+              ${v.detay ? `<div class="detail-block">
+                <div class="detail-label">Not</div>
+                <div class="details-copy md-body">${renderMd(v.detay)}</div>
+              </div>` : ""}
+              ${v.kaynak ? `<div class="detail-block">
+                <div class="detail-label">Kaynak</div>
+                <div class="source-copy md-body">${renderMd(v.kaynak)}</div>
+              </div>` : ""}
+              <div class="card-actions">
+                <button type="button" class="icon-btn" onclick="Actions.openEditor('${esc(v.id)}')" title="Düzenle">✎</button>
+                <button type="button" class="icon-btn" style="color:var(--danger)" onclick="Actions.deleteItem('${esc(v.id)}')" title="Sil">🗑</button>
               </div>
-            </div>
-          </article>
-        `;
+            </div></div></div>
+          </article>`;
       }).join("");
+    }
+
+    function renderAuth() {
+      const panel = document.getElementById("profile-panel"), u = Store.state.user;
+      if (u) {
+        panel.innerHTML = `
+          <div class="profile-row">
+            <div><div style="font-weight:600; font-size:.95rem;">${esc(u.email)}</div><div style="font-size:.78rem; color:var(--muted);">Supabase Hesabı</div></div>
+            <span class="pill-status">${esc(Store.state.syncStatus)}</span>
+          </div>
+          <div class="profile-row">
+            <button type="button" class="btn btn-secondary" onclick="Actions.syncNow()">Senkronize Et</button>
+            <button type="button" class="btn btn-secondary" style="color:var(--danger)" onclick="Actions.logout()">Çıkış Yap</button>
+          </div>`;
+      } else {
+        panel.innerHTML = `
+          <div class="profile-row">
+            <div><div style="font-weight:600; font-size:.95rem;">Profil & Bulut</div><div style="font-size:.78rem; color:var(--muted);">Cihazlar arası yedekleme için giriş yapın</div></div>
+            <button type="button" class="btn btn-primary" onclick="Actions.openAuth()">Giriş Yap</button>
+          </div>`;
+      }
     }
 
     function renderSettings() {
+      renderAuth();
       document.getElementById("set-fscale").value = Store.state.prefs.fscale;
       document.getElementById("set-flh").value = Store.state.prefs.flh;
       document.getElementById("set-reset-time").value = Store.state.prefs.resetTime;
-      document.getElementById("chk-translations").innerText = Store.state.prefs.showTranslations ? "✓" : "";
-      document.getElementById("chk-translations").classList.toggle("is-checked", Store.state.prefs.showTranslations);
-      document.getElementById("chk-diacritics").innerText = Store.state.prefs.showDiacritics ? "✓" : "";
-      document.getElementById("chk-diacritics").classList.toggle("is-checked", Store.state.prefs.showDiacritics);
-      document.getElementById("chk-haptic").innerText = Store.state.prefs.hapticEnabled ? "✓" : "";
-      document.getElementById("chk-haptic").classList.toggle("is-checked", Store.state.prefs.hapticEnabled);
-
+      const setChk = (id, v) => { const el = document.getElementById(id); el.textContent = v ? "✓" : ""; el.classList.toggle("is-checked", v); };
+      setChk("chk-translations", Store.state.prefs.showTranslations);
+      setChk("chk-diacritics", Store.state.prefs.showDiacritics);
+      setChk("chk-haptic", Store.state.prefs.hapticEnabled);
       document.getElementById("font-list").innerHTML = FONTS.map(f => {
-        const isSel = f.id === Store.state.prefs.activeFontId;
-        return `
-          <button type="button" class="font-row-item ${isSel ? 'is-selected' : ''}" onclick="Actions.selectFont('${f.id}')">
-            <div style="display:flex; flex-direction:column; gap:0.15rem;">
-              <span class="font-row-name">${f.name}</span>
-              <span class="font-row-style">${f.style}</span>
-            </div>
-            <div style="display:flex; align-items:center; gap:0.9rem;">
-              <span class="font-row-sample" style="font-family:'${f.family}'">الْحَمْدُ لِلَّهِ</span>
-              <span class="classic-checkbox-box ${isSel ? 'is-checked' : ''}">${isSel ? '✓' : ''}</span>
-            </div>
-          </button>
-        `;
+        const s = f.id === Store.state.prefs.activeFontId;
+        return `<button type="button" class="font-row-item ${s ? "is-selected" : ""}" onclick="Actions.selectFont('${f.id}')">
+          <div style="display:flex; flex-direction:column; gap:.15rem;"><span class="font-row-name">${f.name}</span><span class="font-row-style">${f.style}</span></div>
+          <div style="display:flex; align-items:center; gap:.9rem;"><span class="font-row-sample" style="font-family:'${f.family}'">الْحَمْدُ لِلَّهِ</span><span class="classic-checkbox-box ${s ? "is-checked" : ""}">${s ? "✓" : ""}</span></div>
+        </button>`;
       }).join("");
     }
+
+    /* ==========================================================================
+       LAYER 4: ACTIONS & EVENT BINDINGS
+       ========================================================================== */
+    let deferredPwaPrompt = null;
+    window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredPwaPrompt = e; });
+
     window.Actions = {
-      toggleSaved(id) {
-        const vird = Store.state.virds.find(v => v.id === id);
-        if (!vird) return;
-        vird.saved = vird.saved !== true;
-        vird.updated_at = new Date().toISOString();
-        Store.save(); renderCards();
-      },
       toggleExpand(id) {
-        const card = [...document.querySelectorAll("article.trackable-card")].find(el => el.dataset.id === id);
-        if (!card) return;
-        const open = card.dataset.open !== "true";
-        card.dataset.open = open;
-        card.querySelector(".card-main")?.setAttribute("aria-expanded", open);
+        const c = document.querySelector(`article.trackable-card[data-id="${CSS.escape(id)}"]`);
+        if (c) c.setAttribute("data-open", c.getAttribute("data-open") === "true" ? "false" : "true");
       },
       toggleCheck(id) {
-        const today = Store.getTodayKey();
-        const vird = Store.state.virds.find(v => v.id === id);
-        if (!vird) return;
+        const today = Store.getTodayKey(), v = Store.state.virds.find(x => x.id === id);
+        if (!v) return;
         if (Store.state.prefs.hapticEnabled && navigator.vibrate) navigator.vibrate(18);
-        const isDone = vird.completed && vird.last_completed_date === today;
-        vird.completed = !isDone;
-        vird.last_completed_date = !isDone ? today : "";
-        vird.updated_at = new Date().toISOString();
-        Store.save();
-        renderCards();
+        const done = v.tamamlandi && v.son_tamamlanma === today;
+        v.tamamlandi = !done; v.son_tamamlanma = !done ? today : ""; v.updated_at = new Date().toISOString();
+        Store.save(); renderCards(); syncCloud();
       },
-      changeCardFontSize(id, delta) {
-        const vird = Store.state.virds.find(v => v.id === id);
-        if (!vird) return;
-        const cur = vird.card_font_level ?? 2;
-        vird.card_font_level = Math.max(0, Math.min(4, cur + delta));
-        Store.save();
-        renderCards();
+      changeCardFontSize(id, d) {
+        const v = Store.state.virds.find(x => x.id === id);
+        if (!v) return;
+        v.card_font_level = Math.max(0, Math.min(4, (v.card_font_level ?? 2) + d));
+        Store.save(); renderCards();
       },
-      playAudio(id) {
-        const vird = Store.state.virds.find(v => v.id === id);
-        if (!vird?.arabic_text?.trim()) return toast("Okunacak Arapça metin yok");
-        if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return toast("Bu tarayıcı sesli okumayı desteklemiyor");
-        const synth = window.speechSynthesis;
-        if (activeSpeech?.id === id) { activeSpeech = null; synth.cancel(); renderCards(); return; }
-        const voices = synth.getVoices();
-        if (!voices.length) return toast("Sesler henüz hazır değil; birkaç saniye sonra tekrar deneyin");
-        const arabic = voices.filter(v => /^ar(?:-|$)/i.test(v.lang));
-        if (!arabic.length) return toast("Cihazda Arapça ses bulunamadı; cihazın ses ayarlarını kontrol edin");
-        const voice = arabic.find(v => /enhanced|premium|natural/i.test(v.name)) || arabic.find(v => v.default) || arabic[0];
-        activeSpeech = null; synth.cancel();
-        const u = new SpeechSynthesisUtterance(vird.arabic_text);
-        u.voice = voice; u.lang = voice.lang; u.rate = 0.9;
-        activeSpeech = {id, utterance:u};
-        const finish = () => { if (activeSpeech?.utterance === u) { activeSpeech = null; renderCards(); } };
-        u.onend = finish;
-        u.onerror = e => { if (activeSpeech?.utterance === u) { finish(); if (e.error !== "canceled" && e.error !== "interrupted") toast("Sesli okuma başarısız; cihazın ses ayarlarını kontrol edin"); } };
-        try { synth.speak(u); renderCards(); } catch (e) { finish(); toast("Sesli okuma başlatılamadı"); }
-      },
-      deleteItem(id) {
-        const i = Store.state.virds.findIndex(v => v.id === id); if (i < 0) return;
-        const [item] = Store.state.virds.splice(i, 1); Store.save(); renderCards();
-        toast("Vird silindi", () => { Store.state.virds.splice(i, 0, item); Store.save(); renderCards(); });
+      async deleteItem(id) {
+        if (!confirm("Bu kaydı kaldırmak istediğinize emin misiniz?")) return;
+        Store.state.virds = Store.state.virds.filter(x => x.id !== id);
+        if (!Store.state.deletedIds.includes(id)) Store.state.deletedIds.push(id);
+        Store.save(); renderCards();
+        const sb = await getSupabase().catch(() => null);
+        if (sb && Store.state.user) sb.from("virds").delete().eq("id", id).eq("user_id", Store.state.user.id);
       },
       openEditor(id) {
-        const vird = Store.state.virds.find(v => v.id === id);
-        document.getElementById("dlg-title").innerText = vird ? "Virdi Düzenle" : "Yeni Vird Ekle";
-        document.getElementById("item-id").value = vird ? vird.id : "";
-        document.getElementById("item-title").value = vird ? vird.title : "";
-        document.getElementById("item-ar").value = vird ? (vird.arabic_text || "") : "";
-        document.getElementById("item-tr").value = vird ? (vird.translation || "") : "";
-        document.getElementById("item-details").value = vird ? (vird.details || "") : "";
-        document.getElementById("item-source").value = vird ? (vird.source || "") : "";
-        document.getElementById("item-cat-input").value = vird ? categoriesOf(vird).join(", ") : "";
-        document.getElementById("item-target").value = (vird && vird.target_count) ? vird.target_count : "";
-        document.getElementById("item-unit").value = (vird && vird.target_unit) ? vird.target_unit : "";
-        document.getElementById("paste-wrap").hidden = true; document.getElementById("paste-box").value = "";
-        const dlg = document.getElementById("dlg-editor"); if (!dlg.open) dlg.showModal();
+        const v = Store.state.virds.find(x => x.id === id), set = (k, val) => (document.getElementById(k).value = val);
+        document.getElementById("dlg-title").textContent = v ? "Düzenle" : "Yeni Ekle";
+        set("item-id", v?.id || ""); set("item-baslik", v?.baslik || ""); set("item-arapca", v?.arapca || "");
+        set("item-tr", v?.turkce_aciklama || ""); set("item-detay", v?.detay || ""); set("item-kaynak", v?.kaynak || "");
+        set("item-cat-input", v?.kategori || ""); set("item-target", v?.hedef_adet || ""); set("item-unit", v?.hedef_birim || "");
+        document.getElementById("dlg-editor").showModal();
       },
-      selectFont(id) {
-        Store.state.prefs.activeFontId = id;
-        applyTypography();
-        Store.save();
-        renderSettings();
-        renderCards();
+      selectFont(id) { Store.state.prefs.activeFontId = id; applyTypography(); Store.save(); renderSettings(); renderCards(); },
+      openAuth() {
+        document.getElementById("auth-msg").textContent = "";
+        document.getElementById("dlg-auth").showModal();
+      },
+      syncNow() { syncCloud(); },
+      async logout() {
+        const sb = await getSupabase().catch(() => null);
+        if (sb) await sb.auth.signOut();
+        Store.state.user = null; Store.state.syncStatus = "Yerel"; renderAuth();
       }
     };
-    document.addEventListener("click", e => { if (e.target.matches("dialog.drawer")) e.target.close(); const b=e.target.closest("[data-close]"); if(b) b.closest("dialog")?.close(); });
-    const menu = document.getElementById("app-menu"), menuToggle = document.getElementById("menu-toggle");
-    function closeMenu() { menu.hidden = true; menuToggle.setAttribute("aria-expanded", "false"); }
-    function setView(view) {
-      Store.state.view = view;
-      document.getElementById("nav-saved").setAttribute("aria-current", view === "saved" ? "page" : "false");
-      document.getElementById("nav-all").setAttribute("aria-current", view === "all" ? "page" : "false");
-      closeMenu(); renderCards();
+
+    function setTab(tab) {
+      Store.state.activeTab = tab;
+      document.getElementById("screen-virds").classList.toggle("is-visible", tab === "virds");
+      document.getElementById("screen-settings").classList.toggle("is-visible", tab === "settings");
+      document.getElementById("nav-virds").classList.toggle("is-active", tab === "virds");
+      document.getElementById("nav-settings").classList.toggle("is-active", tab === "settings");
+      if (tab === "settings") renderSettings(); else renderCards();
     }
-    menuToggle.onclick = () => { menu.hidden = !menu.hidden; menuToggle.setAttribute("aria-expanded", String(!menu.hidden)); };
-    document.addEventListener("click", e => { if (!e.target.closest(".top-end")) closeMenu(); });
-    document.addEventListener("keydown", e => { if (e.key === "Escape" && !menu.hidden) { closeMenu(); menuToggle.focus(); } });
-    document.getElementById("nav-saved").onclick = () => setView("saved");
-    document.getElementById("nav-all").onclick = () => setView("all");
-    document.getElementById("nav-settings").onclick = () => { closeMenu(); renderSettings(); const d=document.getElementById("dlg-settings"); if(!d.open) d.showModal(); };
-    document.getElementById("nav-profile").onclick = () => { closeMenu(); const d=document.getElementById("dlg-profile"); if(!d.open) d.showModal(); };
-    document.getElementById("nav-add").onclick = () => { closeMenu(); Actions.openEditor(null); };
+    document.getElementById("nav-virds").onclick = () => setTab("virds");
+    document.getElementById("nav-settings").onclick = () => setTab("settings");
+    document.getElementById("nav-add").onclick = () => Actions.openEditor(null);
+    document.getElementById("btn-open-auth").onclick = () => Store.state.user ? setTab("settings") : Actions.openAuth();
     document.getElementById("btn-toggle-filters").onclick = () => {
-      const wrap = document.getElementById("filter-dropdown");
-      wrap.style.display = wrap.style.display === "none" ? "block" : "none";
+      const w = document.getElementById("filter-dropdown");
+      w.style.display = w.style.display === "none" ? "block" : "none";
     };
     document.getElementById("cat-filter-bar").onclick = e => {
-      const btn = e.target.closest(".cat-pill");
-      if (!btn) return;
-      Store.state.catFilter = btn.dataset.all ? "all" : Store.state.categories[Number(btn.dataset.catIndex)];
-      renderFilters(); renderCards();
-    };
-    document.getElementById("card-list").onclick = e => {
-      if (e.target.closest('[data-action="show-all"]')) return setView("all");
-      const card = e.target.closest("article.trackable-card");
-      if (!card) return;
-      const action = e.target.closest("[data-action]")?.dataset.action;
-      const id = e.target.closest("[data-id]")?.dataset.id || card.dataset.id;
-      if (!action || action === "expand") return Actions.toggleExpand(card.dataset.id);
-      ({check:()=>Actions.toggleCheck(id), save:()=>Actions.toggleSaved(id), "font-down":()=>Actions.changeCardFontSize(id,-1), "font-up":()=>Actions.changeCardFontSize(id,1), audio:()=>Actions.playAudio(id), edit:()=>Actions.openEditor(id), delete:()=>Actions.deleteItem(id)})[action]?.();
+      const b = e.target.closest(".cat-pill");
+      if (!b) return;
+      Store.state.catFilter = b.dataset.cat; renderFilters(); renderCards();
     };
     document.getElementById("btn-add-cat-only").onclick = () => {
       const val = document.getElementById("item-cat-input").value.trim();
       if (!val) return;
-      Store.addCategory(val); Store.save(); renderFilters();
-      toast(`"${val}" kategorisi eklendi`);
+      Store.addCategory(val); renderFilters();
     };
-    const importText = text => {
-      try {
-        const items=parseClipboard(text); if(!items.length) return toast("Eklenebilir vird bulunamadı");
-        items.forEach(v=>{ Store.addCategory(v.category); Store.state.virds.push(v); });
-        Store.save(); renderFilters(); renderCards(); document.getElementById("dlg-editor").close(); toast(`${items.length} vird eklendi`);
-      } catch(err) { console.error("Panodan ekleme başarısız:",err); toast("Ekleme başarısız"); }
+    document.getElementById("btn-pwa").onclick = () => {
+      if (deferredPwaPrompt) { deferredPwaPrompt.prompt(); deferredPwaPrompt = null; }
+      else document.getElementById("dlg-pwa").showModal();
     };
-    document.getElementById("btn-paste-import").onclick = () => { const w=document.getElementById("paste-wrap"), b=document.getElementById("paste-box"); w.hidden=false; b.focus(); toast("Buraya yapıştır"); };
-    document.getElementById("paste-box").onpaste = e => { e.preventDefault(); importText(e.clipboardData?.getData("text/plain") || ""); };
-    document.getElementById("form-item").onsubmit = (e) => {
+
+    document.getElementById("form-item").onsubmit = e => {
       e.preventDefault();
       const id = document.getElementById("item-id").value || ("vird-" + Date.now());
-      const catVal = document.getElementById("item-cat-input").value.trim();
-      const selectedCategories = catVal.split(",").map(c => c.trim()).filter(Boolean);
-      selectedCategories.forEach(c => Store.addCategory(c));
-
+      const cat = document.getElementById("item-cat-input").value.trim();
+      if (cat) Store.addCategory(cat);
       const item = {
-        id,
-        title: document.getElementById("item-title").value.trim(),
-        arabic_text: document.getElementById("item-ar").value.trim(),
-        translation: document.getElementById("item-tr").value.trim(),
-        details: document.getElementById("item-details").value.trim(),
-        source: document.getElementById("item-source").value.trim(),
-        category: selectedCategories,
-        target_count: Number(document.getElementById("item-target").value) || null,
-        target_unit: document.getElementById("item-unit").value.trim(),
-        updated_at: new Date().toISOString()
+        id, baslik: document.getElementById("item-baslik").value.trim(),
+        arapca: document.getElementById("item-arapca").value.trim(),
+        turkce_aciklama: document.getElementById("item-tr").value.trim(),
+        detay: document.getElementById("item-detay").value.trim(),
+        kaynak: document.getElementById("item-kaynak").value.trim(),
+        kategori: cat, hedef_adet: Number(document.getElementById("item-target").value) || null,
+        hedef_birim: document.getElementById("item-unit").value.trim(), updated_at: new Date().toISOString()
       };
-
       const idx = Store.state.virds.findIndex(v => v.id === id);
-      if (idx > -1) {
-        Store.state.virds[idx] = { ...Store.state.virds[idx], ...item };
-      } else {
-        item.card_font_level = 2;
-        item.completed = false;
-        item.saved = true;
-        item.last_completed_date = "";
-        Store.state.virds.push(item);
-      }
-
-      Store.save();
-      renderFilters();
-      renderCards();
+      if (idx > -1) Store.state.virds[idx] = { ...Store.state.virds[idx], ...item };
+      else Store.state.virds.push(normalizeItem(item));
+      Store.save(); renderFilters(); renderCards(); syncCloud();
       document.getElementById("dlg-editor").close();
     };
-    document.getElementById("set-fscale").oninput = (e) => { Store.state.prefs.fscale = Number(e.target.value); applyTypography(); Store.save(); };
-    document.getElementById("set-flh").oninput = (e) => { Store.state.prefs.flh = Number(e.target.value); applyTypography(); Store.save(); };
-    document.getElementById("set-reset-time").onchange = (e) => { Store.state.prefs.resetTime = e.target.value || "00:00"; Store.save(); renderCards(); };
+
+    document.getElementById("btn-auth-mode").onclick = () => {
+      Store.state.authMode = Store.state.authMode === "login" ? "signup" : "login";
+      const isLogin = Store.state.authMode === "login";
+      document.getElementById("auth-title").textContent = isLogin ? "Giriş Yap" : "Kayıt Ol";
+      document.getElementById("btn-auth-submit").textContent = isLogin ? "Giriş Yap" : "Kayıt Ol";
+      document.getElementById("btn-auth-mode").textContent = isLogin ? "Hesabın yok mu? Kayıt ol" : "Hesabın var mı? Giriş yap";
+    };
+
+    document.getElementById("form-auth").onsubmit = async e => {
+      e.preventDefault();
+      const msg = document.getElementById("auth-msg");
+      msg.className = "auth-msg"; msg.textContent = "Bağlanıyor...";
+      const sb = await getSupabase().catch(() => null);
+      if (!sb) { msg.textContent = "Bulut bağlantısı henüz yapılandırılmadı."; return; }
+      const email = document.getElementById("auth-email").value.trim(), password = document.getElementById("auth-pass").value;
+      const res = Store.state.authMode === "login"
+        ? await sb.auth.signInWithPassword({ email, password })
+        : await sb.auth.signUp({ email, password });
+      if (res.error) { msg.textContent = res.error.message; return; }
+      Store.state.user = res.data.user;
+      msg.className = "auth-msg ok";
+      msg.textContent = Store.state.authMode === "signup" ? "Kayıt başarılı! E-postanızı doğrulayın." : "Giriş başarılı.";
+      await syncCloud();
+      setTimeout(() => document.getElementById("dlg-auth").close(), 600);
+    };
+
+    document.getElementById("set-fscale").oninput = e => { Store.state.prefs.fscale = Number(e.target.value); applyTypography(); Store.save(); };
+    document.getElementById("set-flh").oninput = e => { Store.state.prefs.flh = Number(e.target.value); applyTypography(); Store.save(); };
+    document.getElementById("set-reset-time").onchange = e => { Store.state.prefs.resetTime = e.target.value || "00:00"; Store.save(); renderCards(); };
     document.getElementById("row-show-translations").onclick = () => { Store.state.prefs.showTranslations = !Store.state.prefs.showTranslations; Store.save(); renderSettings(); renderCards(); };
     document.getElementById("row-show-diacritics").onclick = () => { Store.state.prefs.showDiacritics = !Store.state.prefs.showDiacritics; Store.save(); renderSettings(); renderCards(); };
     document.getElementById("row-haptic").onclick = () => { Store.state.prefs.hapticEnabled = !Store.state.prefs.hapticEnabled; Store.save(); renderSettings(); };
-    const cloud = window.supabase?.createClient("https://hbnoujgcldqjxazlitnm.supabase.co", "sb_publishable_Y3omDuqWqmzHJuua6ugkNw_JjU-uB3v");
-    let cloudUser = null, cloudReady = false, cloudBusy = false, cloudTimer;
-    const cloudStatus = text => { document.getElementById("cloud-status").textContent = text; };
-    const dirtyKey = id => `evrad_cloud_pending_${id}`;
-    function cloudChanged() {
-      if (!cloudUser) return;
-      localStorage.setItem(dirtyKey(cloudUser.id), "1");
-      if (!cloudReady) return;
-      cloudStatus("Kaydedilmeyi bekliyor…");
-      clearTimeout(cloudTimer); cloudTimer = setTimeout(syncCloud, 800);
+
+    // Light-dismiss fallback for browsers without <dialog closedby="any">
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      const out = (e, d) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+      document.querySelectorAll('dialog[closedby="any"]').forEach(d => {
+        let p = false;
+        d.addEventListener("pointerdown", e => { p = out(e, d); });
+        d.addEventListener("pointerup", e => { if (p && out(e, d)) d.close(); });
+      });
     }
-    async function syncCloud() {
-      if (!cloudReady || !cloudUser || cloudBusy) return;
-      cloudBusy = true;
-      const userId = cloudUser.id;
-      const snapshot = JSON.stringify({virds:Store.state.virds, categories:Store.state.categories, prefs:Store.state.prefs});
-      cloudStatus("Buluta kaydediliyor…");
-      const {error} = await cloud.from("evrad_data").upsert({user_id:userId, ...JSON.parse(snapshot), updated_at:new Date().toISOString()});
-      cloudBusy = false;
-      if (error) { cloudStatus("Buluta kaydedilemedi. Veriler bu tarayıcıda duruyor: " + error.message); document.getElementById("cloud-retry").hidden = false; return; }
-      if (!cloudUser || cloudUser.id !== userId) return;
-      if (snapshot === JSON.stringify({virds:Store.state.virds, categories:Store.state.categories, prefs:Store.state.prefs})) {
-        localStorage.removeItem(dirtyKey(userId)); cloudStatus("Buluta kaydedildi."); document.getElementById("cloud-retry").hidden = true;
-      } else { cloudTimer = setTimeout(syncCloud, 200); }
-    }
-    async function connectCloud(user) {
-      cloudUser = user; cloudReady = false;
-      document.getElementById("cloud-login").hidden = true; document.getElementById("cloud-logout").hidden = false;
-      cloudStatus("Bulut verileri okunuyor…");
-      const {data, error} = await cloud.from("evrad_data").select("virds,categories,prefs").eq("user_id", user.id).maybeSingle();
-      if (error) { cloudStatus("Bulut verileri okunamadı: " + error.message); document.getElementById("cloud-retry").hidden = false; return; }
-      if (data && localStorage.getItem(dirtyKey(user.id))) {
-        cloudStatus("Bu cihazda henüz gönderilmemiş değişiklikler var. Kaydetmek için Tekrar dene'ye basın.");
-        document.getElementById("cloud-retry").hidden = false; return;
-      }
-      if (data) {
-        Store.state.virds = data.virds; Store.state.categories = data.categories; Store.state.prefs = {...Store.state.prefs, ...data.prefs};
-        localStorage.setItem("evrad_virds", JSON.stringify(data.virds)); localStorage.setItem("evrad_categories", JSON.stringify(data.categories)); localStorage.setItem("evrad_prefs", JSON.stringify(Store.state.prefs));
-        applyTypography(); renderFilters(); renderCards(); renderSettings();
-        cloudStatus("Bulut verileri yüklendi.");
-      } else {
-        cloudStatus("Bulutta kayıt yok. Bu cihazdaki verileri yüklemek için Tekrar dene'ye basın.");
-        localStorage.setItem(dirtyKey(user.id), "1"); document.getElementById("cloud-retry").hidden = false;
-      }
-      cloudReady = !!data;
-    }
-    document.getElementById("cloud-login").onsubmit = async e => {
-      e.preventDefault(); if (!cloud) return;
-      cloudStatus("Giriş yapılıyor…");
-      const {data, error} = await cloud.auth.signInWithPassword({email:document.getElementById("cloud-email").value.trim(), password:document.getElementById("cloud-password").value});
-      document.getElementById("cloud-password").value = "";
-      if (error) return cloudStatus("Giriş başarısız: " + error.message);
-      await connectCloud(data.user);
-    };
-    document.getElementById("cloud-retry").onclick = () => {
-      if (cloudUser && localStorage.getItem(dirtyKey(cloudUser.id))) { cloudReady = true; syncCloud(); }
-      else if (cloudUser) connectCloud(cloudUser);
-    };
-    document.getElementById("cloud-logout").onclick = async () => {
-      if (cloudBusy || (cloudUser && localStorage.getItem(dirtyKey(cloudUser.id)))) return cloudStatus("Önce bekleyen değişiklikleri buluta kaydedin.");
-      await cloud.auth.signOut(); cloudUser = null; cloudReady = false;
-      document.getElementById("cloud-login").hidden = false; document.getElementById("cloud-logout").hidden = true; document.getElementById("cloud-retry").hidden = true; cloudStatus("Giriş yapılmadı.");
-    };
-    if (cloud) cloud.auth.getSession().then(({data, error}) => { if (error) cloudStatus("Oturum açılamadı: " + error.message); else if (data.session?.user) connectCloud(data.session.user); else cloudStatus("Giriş yapılmadı."); });
-    else cloudStatus("Bulut bağlantısı yüklenemedi. İnternet bağlantınızı kontrol edin.");
-    renderFilters();
-    setView("saved");
-    renderSettings();
+
+    renderFilters(); renderCards(); renderSettings(); initAuth();
   </script>
 </body>
 </html>

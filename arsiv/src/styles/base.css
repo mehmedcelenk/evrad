@@ -1,0 +1,190 @@
+@font-face {
+  font-family: "Noto Naskh Arabic";
+  src: url("/fonts/NotoNaskhArabic-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Naskh Arabic";
+  src: url("/fonts/NotoNaskhArabic-Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --background: #07080b;
+  --surface: rgba(20, 22, 27, 0.88);
+  --surface-elevated: #17191f;
+  --surface-soft: #101217;
+  --line: rgba(255, 255, 255, 0.085);
+  --line-strong: rgba(255, 253, 239, 0.22);
+  --text: #f5f2ea;
+  --text-soft: #c8c4b9;
+  --muted: #8d9098;
+  --muted-deep: #676a72;
+  --light: #fffdf2;
+  --light-warm: #f5edd1;
+  --aura: rgba(255, 250, 220, 0.24);
+  --danger: #ff9b98;
+  --danger-surface: rgba(255, 104, 99, 0.1);
+  --shadow: rgba(0, 0, 0, 0.48);
+  --radius: 1.25rem;
+  --font-arabic: "Noto Naskh Arabic", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body, button, a, input, select, textarea, article, label {
+  touch-action: manipulation;
+}
+
+html {
+  min-width: 0;
+  background: var(--background);
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 50% -8%, rgba(255, 248, 219, 0.075), transparent 28rem),
+    var(--background);
+  color: var(--text);
+  font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body:has(dialog[open]),
+body.is-sorting { overflow: hidden; }
+button, input, textarea { color: inherit; font: inherit; }
+button { border: 0; }
+button, label, input, textarea { -webkit-tap-highlight-color: transparent; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.app-shell {
+  position: relative;
+  min-height: 100svh;
+  overflow-x: clip;
+  isolation: isolate;
+}
+
+.ambient {
+  position: fixed;
+  z-index: -1;
+  border-radius: 999px;
+  filter: blur(80px);
+  pointer-events: none;
+}
+
+.ambient-one { width: 15rem; height: 15rem; top: -8rem; right: -6rem; background: rgba(249, 239, 194, 0.06); }
+.ambient-two { width: 13rem; height: 13rem; bottom: 4rem; left: -9rem; background: rgba(167, 184, 255, 0.035); }
+
+.module-screen {
+  width: min(100%, 42rem);
+  min-height: 100svh;
+  margin: 0 auto;
+  padding: max(1.2rem, calc(0.8rem + env(safe-area-inset-top))) 1rem calc(7.25rem + env(safe-area-inset-bottom));
+}
+
+.screen-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.7rem 0 1.25rem;
+}
+
+.eyebrow {
+  margin: 0 0 0.15rem;
+  color: #8c8f97;
+  font-family: var(--font-arabic, "Noto Kufi Arabic", sans-serif);
+  font-size: 0.85rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  direction: rtl;
+}
+
+.screen-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.screen-heading-end {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.screen-heading-end .eyebrow {
+  margin: 0;
+}
+
+.screen-heading-title {
+  margin: 0;
+  font-family: Iowan Old Style, Baskerville, Georgia, serif;
+  font-size: clamp(1.6rem, 5vw, 2rem);
+  font-weight: 500;
+  color: var(--text);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.filter-toggle {
+  display: grid;
+  width: 2.2rem;
+  min-height: 2.2rem;
+  place-items: center;
+  align-self: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--motion-fast) var(--ease-standard), transform var(--motion-press) var(--ease-standard);
+}
+.filter-toggle:hover { color: var(--text); }
+.filter-toggle:active { transform: scale(0.92); }
+.filter-toggle svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  pointer-events: none;
+  transition: transform var(--motion-normal) var(--ease-out);
+}
+.filter-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+.header-filters-accordion { grid-column: 1 / -1; }
+.header-filters-accordion .accordion-inner { padding-top: 0.35rem; }
+
+h1, h2, p { overflow-wrap: anywhere; }
+
+h1 {
+  margin: 0;
+  font-family: Iowan Old Style, Baskerville, Georgia, "Times New Roman", serif;
+  font-size: clamp(2.35rem, 10vw, 3.55rem);
+  font-weight: 450;
+  letter-spacing: -0.05em;
+  line-height: 0.95;
+}
+
+.dayline { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.85rem; }

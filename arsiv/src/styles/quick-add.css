@@ -1,0 +1,93 @@
+.quick-add-card {
+  width: min(100%, 30rem);
+  padding: 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 1.15rem;
+  background: rgba(20, 22, 28, 0.98);
+  box-shadow: 0 1.5rem 4.5rem rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.quick-add-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.quick-add-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.quick-add-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.85rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: rgba(12, 14, 18, 0.85);
+  color: var(--text);
+  font-size: 1rem;
+  outline: none;
+  transition: border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
+}
+
+.quick-add-input:focus {
+  border-color: var(--light);
+  box-shadow: 0 0 0 2px rgba(255, 250, 220, 0.12);
+}
+
+.quick-add-input.is-arabic {
+  font-family: var(--font-arabic, serif);
+  font-size: 1.35rem;
+  text-align: right;
+  direction: rtl;
+}
+
+.quick-add-icon-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.quick-add-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-soft);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard);
+}
+
+.quick-add-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+
+.quick-add-icon-btn.is-save {
+  background: var(--light);
+  border-color: var(--light);
+  color: #101216;
+}
+
+.quick-add-icon-btn.is-save:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.quick-add-icon-btn:not(:disabled):active {
+  transform: scale(0.95);
+}
+
+
